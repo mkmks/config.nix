@@ -123,8 +123,10 @@
         "$schema" = "https://opencode.ai/config.json";
         compaction = {
           auto = true;
-          keep.tokens = 3000;
-          buffer = 6000;
+          keep.tokens = 8000;
+          buffer = 10000;
+          # The single-slot local server should not compete with background summaries.
+          background = false;
         };
         tool_output = {
           max_lines = 300;
@@ -132,23 +134,37 @@
         };
         instructions = [
           (toString (pkgs.writeText "opencode-context-budget.md" ''
-            When using local llama-cpp models, conserve their small context windows:
+            When using local llama-cpp models, preserve useful evidence within the context budget:
+            - Search before reading files. First map relevant entry points, symbols, callers,
+              and tests; then read the implementation, contracts, and tests needed for the task.
+              Keep tool output bounded and summarize test failures instead of dumping full logs.
             - Delegate substantial discovery to Explore with a narrow, self-contained task.
               Include essential constraints and request paths, symbols, and a summary under
-              300 words rather than whole files. Do not delegate trivial work.
-            - Run local subagents sequentially in the foreground: the local server has one slot.
-              Avoid loading different local models concurrently.
-            - Search before reading files. Read relevant sections and keep tool output bounded.
-              Summarize test failures instead of dumping full logs.
-            - Keep durable decisions in concise project documentation when requested.
+              300 words rather than whole files. Do not delegate trivial work. Run local
+              subagents sequentially, waiting for completion before further model work:
+              the local server has one slot. Avoid loading different local models concurrently.
+            - At meaningful milestones in long tasks, provide a concise current-state summary
+              in the conversation: goal and acceptance criteria, constraints, decisions and
+              rationale, current hypothesis and evidence, changed files, tests (passed, failed,
+              or not run), and next action. Aim for 300-600 words or less; supersede outdated
+              state rather than accumulating a running diary. Separate facts from hypotheses
+              and preserve essential paths, symbols, commands, and exact errors.
+            - After compaction, re-read the relevant current code before editing; summaries
+              are navigation aids, not authoritative snapshots of files.
+            - Keep permanent instructions limited to stable conventions and verification
+              commands; load feature-specific documentation only when needed.
               Do not create documentation or handoff files without authorization.
-            - At task boundaries, offer a short handoff for a fresh session: goal, constraints,
-              changed files, verification results, and remaining work.
+            - At objective changes or task boundaries, offer a concise handoff for a fresh
+              session instead of carrying unrelated history into the next task.
           ''))
         ];
+        commands.checkpoint = {
+          description = "Summarize the current coding task without writing files";
+          template = "Provide a current-state checkpoint in the conversation, without writing files: goal and acceptance criteria, constraints, decisions and rationale, current hypothesis and evidence, changed files, tests (passed, failed, or not run), and next action. Separate facts from hypotheses. Preserve essential paths, symbols, commands, and exact errors. Supersede outdated state rather than recapping the full history. Stay under 600 words.";
+        };
         commands.handoff = {
           description = "Summarize this task for a fresh, small-context session";
-          template = "Provide a concise handoff in the conversation, without writing files: objective and constraints, decisions, changed files, tests and outcomes, blockers, and next steps. Include essential paths and commands. Stay under 500 words.";
+          template = "Provide a concise handoff in the conversation, without writing files: objective and acceptance criteria, constraints, decisions and rationale, changed files, tests (passed, failed, or not run), blockers, and next steps. Separate facts from hypotheses and include essential paths, symbols, commands, and exact errors. Tell the next session which current files to re-read before editing. Stay under 500 words.";
         };
         providers = {
           llama-cpp = {
