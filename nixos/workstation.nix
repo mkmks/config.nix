@@ -121,7 +121,7 @@
   
   services = {
     blueman.enable = true;
-    dbus.packages = [ pkgs.dconf pkgs.gcr ];
+    dbus.packages = [ pkgs.dconf pkgs.gcr_3 ];
     earlyoom.enable = true;
     fstrim.enable = true;
     fwupd.enable = true;

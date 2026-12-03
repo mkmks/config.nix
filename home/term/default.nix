@@ -28,7 +28,6 @@ column-number-mode
       ncdu
       p7zip
       sdcv
-      silver-searcher
       ticker
       unrar
       unzip

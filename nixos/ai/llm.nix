@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 
 let
   # llama-server preset shared by all Qwen3.8-Flash-Next variants; only the
@@ -41,8 +41,8 @@ in
   services.llama-cpp = {
     enable = true;
     openFirewall = true;
-    port = 11435;
-    modelsPreset = {
+    settings.port = 11435;
+    settings.models-preset = pkgs.writeText "llama-models.ini" (lib.generators.toINI { } {
       "inkling-2-mini" = {
         alias = "inkling-2-mini";
         hf-repo = "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL";
@@ -98,7 +98,7 @@ in
         alias = "qwen3.8-flash-next-abliterated";
         hf-repo = "huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF:UD-Q4_K_XL";
       };
-    };
+    });
   };
 
   # Download GGUFs into a dedicated directory rather than the default

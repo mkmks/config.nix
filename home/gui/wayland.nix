@@ -405,9 +405,11 @@ in
 
     rofi = {
       enable = true;
-      font = term-font;
-      location = "top";
-      terminal = "${pkgs.ghostty}/bin/ghostty";
+      settings = {
+        font = term-font;
+        location = 2; # Top
+        terminal = "${pkgs.ghostty}/bin/ghostty";
+      };
       theme = "android_notification";
     };
     
@@ -538,9 +540,7 @@ in
     
     swayidle = {
       enable = true;
-      events = [
-        { event = "before-sleep"; command = cmd_lock; }
-      ];
+      events.before-sleep = cmd_lock;
       timeouts = [
         {
           timeout = 300;

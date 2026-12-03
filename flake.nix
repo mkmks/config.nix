@@ -2,10 +2,10 @@ rec {
   description = "My machines and home directories";
 
   inputs = {
-    nixos.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixos.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "nixpkgs/nixpkgs-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixos";      
     };
     disko = {
@@ -13,7 +13,7 @@ rec {
       inputs.nixpkgs.follows = "nixos";
     };
     # blockchains
-    nix-bitcoin.url = "github:fort-nix/nix-bitcoin/nixos-26.05";
+    bitconix.url = "github:bitcoinix/bitcoinix/v0.2.1";
     ethereum-nix = {
       url = "github:nix-community/ethereum.nix";
       inputs.nixpkgs.follows = "nixos";
@@ -62,13 +62,13 @@ rec {
     emacs.url = "github:nix-community/emacs-overlay";
     niri.url = "github:epireyn/niri-flake";
     llama-cpp.url = "github:ggml-org/llama.cpp";
-    opencode.url = "github:anomalyco/opencode/v2.3.0";
+    opencode.url = "github:anomalyco/opencode/v2.4.4";
   };
 
   outputs = { self, nixos, home-manager, ... }@inputs: let
     unstable-overlay = (final: prev: {
       unstable = import inputs.nixpkgs-unstable {
-        system = prev.system;
+        system = prev.stdenv.hostPlatform.system;
         config.allowUnfree = true;
         config.cudaSupport = true;
       };
@@ -117,30 +117,13 @@ rec {
         };
         hivemind = nixos.lib.nixosSystem {
           modules = cardanoModules ++ [
-            inputs.nix-bitcoin.nixosModules.default
+            inputs.bitconix.nixosModules.default
             inputs.ethereum-nix.nixosModules.erigon
             ./nixos/blockchains
             ./nixos/ai
             ./nixos/hosts/hivemind.nix
              {
-              services.llama-cpp.package = inputs.llama-cpp.packages.x86_64-linux.cuda.overrideAttrs (old: {
-                # New CUDA device discovery code includes nvml.h.
-                buildInputs = old.buildInputs ++ [
-                  (import inputs.llama-cpp.inputs.nixpkgs {
-                    system = "x86_64-linux";
-                    config.allowUnfree = true;
-                  }).cudaPackages.cuda_nvml_dev
-                ];
-                webui = old.webui.overrideAttrs (ui: {
-                  postPatch = (ui.postPatch or "") + ''
-                    # Both PWA passes copy these files; don't retain read-only store permissions.
-                    substituteInPlace scripts/brand-favicons.ts \
-                      --replace-fail 'import { copyFileSync, mkdirSync }' 'import { chmodSync, copyFileSync, mkdirSync }' \
-                      --replace-fail 'copyFileSync(require.resolve(specifier), resolve(outDir, fileName));' \
-                        'copyFileSync(require.resolve(specifier), resolve(outDir, fileName)); chmodSync(resolve(outDir, fileName), 0o644);'
-                  '';
-                });
-              });
+              services.llama-cpp.package = inputs.llama-cpp.packages.x86_64-linux.cuda;
               nixpkgs = {
                 config = {
                   cudaSupport = true;
@@ -175,24 +158,15 @@ rec {
                   inputs.emacs.overlays.emacs
                   inputs.emacs.overlays.package
                   inputs.niri.overlays.niri
-                  # Keep upstream's toolchain: dependency hashes depend on Bun's version.
                   (_final: _prev: let
                     upstream = inputs.opencode.packages.${system}.opencode;
                   in {
-                    opencode = (upstream.override {
-                      # v2.3.0 ships a stale x86_64-linux dependency hash.
+                    opencode = upstream.override {
+                      # The v2.4.4 dependency hash doesn't match on x86_64-linux.
                       node_modules = upstream.node_modules.override {
-                        hash = "sha256-zOejpMyUjcewmtGRbJnNFIYfWoT44Fru59mGl4KnrHE=";
+                        hash = "sha256-9UT1bxXzWyavSQuQed8P7jBGd21qIPQYIA7fnn2K2jI=";
                       };
-                    }).overrideAttrs (old: {
-                      postPatch = (old.postPatch or "") + ''
-                        # Bun 1.4.2's built-in ws lacks these two named exports.
-                        substituteInPlace packages/cli/script/build.ts \
-                          --replace-fail \
-                          'createWebSocketStream, extension, Receiver, Sender, subprotocol, WebSocket, WebSocketServer' \
-                          'createWebSocketStream, Receiver, Sender, WebSocket, WebSocketServer'
-                      '';
-                    });
+                    };
                   })
                   unstable-overlay
                 ];
