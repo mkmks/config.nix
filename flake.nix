@@ -18,46 +18,19 @@ rec {
       url = "github:nix-community/ethereum.nix";
       inputs.nixpkgs.follows = "nixos";
     };
-    cardano-node.url = "github:IntersectMBO/cardano-node/11.1.3";
+    cardano-node.url = "github:IntersectMBO/cardano-node/11.2.1";
     cardano-db-sync = {
-      url = "github:IntersectMBO/cardano-db-sync/13.7.2.1";
-      inputs = {
-        CHaP.follows = "cardano-db-sync-CHaP";
-        hackageNix.follows = "cardano-db-sync-hackageNix";
-        haskellNix.follows = "cardano-db-sync-haskellNix";
-        iohkNix.follows = "cardano-db-sync-iohkNix";
-        nixpkgs.follows = "cardano-db-sync-nixpkgs";
-      };
+      url = "github:IntersectMBO/cardano-db-sync/13.8.0.0";
+      # Only flake-compat matches the node's direct inputs.
+      # Use db-sync's upstream lock for the rest to preserve cache compatibility.
+      inputs.flake-compat.follows = "cardano-node/flake-compat";
     };
-    # Preserve the release's tested graph so cache.iog.io can substitute it.
-    cardano-db-sync-CHaP = {
-      url = "github:IntersectMBO/cardano-haskell-packages/28bb010c42a79526697f429e4ef536e3aa131dd7";
-      flake = false;
-    };
-    cardano-db-sync-hackageNix = {
-      url = "github:input-output-hk/hackage.nix/f4cb0e97083bee8ad5fdc83d555ef7c17770d81e";
-      flake = false;
-    };
-    cardano-db-sync-haskellNix = {
-      url = "github:input-output-hk/haskell.nix/545ccfeef07d1100ad0eae9009139ef4706943ee";
-      inputs = {
-        hackage.follows = "cardano-db-sync-hackageNix";
-        nixpkgs.follows = "cardano-db-sync-nixpkgs";
-      };
-    };
-    cardano-db-sync-iohkNix = {
-      url = "github:input-output-hk/iohk-nix/64ca6f4c0c6db283e2ec457c775bce75173fb319";
-      inputs.nixpkgs.follows = "cardano-db-sync-nixpkgs";
-    };
-    cardano-db-sync-nixpkgs.url =
-      "github:NixOS/nixpkgs/c1cb7d097cb250f6e1904aacd5f2ba5ffd8a49ce";
     cardano-wallet = {
       url = "github:cardano-foundation/cardano-wallet/v2026-07-23";
       inputs = {
         cardano-node-runtime.follows = "cardano-node";
       };
     };
-    blockfrost-backend.url = "github:blockfrost/blockfrost-backend-ryo/v6.7.1";
     # applications
     emacs.url = "github:nix-community/emacs-overlay";
     niri.url = "github:epireyn/niri-flake";
@@ -79,26 +52,15 @@ rec {
       inputs.cardano-node.nixosModules.cardano-tracer
       inputs.cardano-db-sync.nixosModules.cardano-db-sync
       inputs.cardano-wallet.nixosModules.cardano-wallet
-      inputs.blockfrost-backend.nixosModules.default
-      ({ pkgs, ... }:
-        let
-          system = pkgs.stdenv.hostPlatform.system;
-          nodePkgs = inputs.cardano-node.legacyPackages.${system}.cardanoNodePackages;
-        in {
-          services.cardano-node = {
-            cardanoNodePackages = nodePkgs;
-            package = nodePkgs.cardano-node;
-          };
-          services.cardano-submit-api.cardanoNodePackages = nodePkgs;
-          services.cardano-tracer.cardanoNodePackages = nodePkgs;
-          services.cardano-wallet.package =
-            inputs.cardano-wallet.legacyPackages.${system}
-              .hsPkgs.cardano-wallet-application.components.exes.cardano-wallet;
-
-          environment.systemPackages = [
-            nodePkgs.cardano-cli
-          ];
-        })
+      ({ pkgs, ... }: let
+        system = pkgs.stdenv.hostPlatform.system;
+      in {
+        services.cardano-node.cardanoNodePackages =
+          inputs.cardano-node.legacyPackages.${system}.cardanoNodePackages;
+        services.cardano-wallet.package =
+          inputs.cardano-wallet.legacyPackages.${system}
+            .hsPkgs.cardano-wallet-application.components.exes.cardano-wallet;
+      })
     ];
   in {
       nixosConfigurations = {

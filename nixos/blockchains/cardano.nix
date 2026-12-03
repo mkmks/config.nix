@@ -2,8 +2,11 @@
 
 let
   cardanoNetwork = "mainnet";
+  nodePkgs = config.services.cardano-node.cardanoNodePackages;
 in
 {
+  environment.systemPackages = [ nodePkgs.cardano-cli ];
+
   networking.firewall = {
     allowedTCPPorts = [
       3001 # node p2p
@@ -13,24 +16,22 @@ in
   services = {
     cardano-node = {
       enable = true;
+      package = nodePkgs.cardano-node;
       environment = cardanoNetwork;
       hostAddr = "0.0.0.0";
-#      useNewTopology = true;
-#      peerSnapshotFile = null;
       withUtxoHdLsmt = true;
       tracerSocketPathConnect = config.services.cardano-tracer.acceptAt;
     };
     cardano-submit-api = {
       enable = true;
+      cardanoNodePackages = nodePkgs;
       network = cardanoNetwork;
       socketPath = config.services.cardano-node.socketPath 0;
-      config = config.services.cardano-submit-api.cardanoNodePackages.cardanoLib.defaultExplorerLogConfig
-      // {
-        TraceOptions = {};
-      };
+      group = "cardano-node";
     };
     cardano-tracer = {
       enable = true;
+      cardanoNodePackages = nodePkgs;
       environment = cardanoNetwork;
     };
     cardano-db-sync = {
@@ -48,10 +49,6 @@ in
     cardano-wallet = {
       enable = false;
       port = 8100;
-    };
-    blockfrost = {
-      enable = false;
-      settings.dbSync.database = config.services.cardano-db-sync.postgres.user;
     };
   };
 
@@ -121,9 +118,6 @@ in
   systemd.services = {
     cardano-node.serviceConfig = {
       UMask = "0002";
-    };
-    cardano-submit-api.serviceConfig = {
-      Group = "cardano-node";
     };
     cardano-wallet.serviceConfig = {
       Group = "cardano-node";
