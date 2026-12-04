@@ -261,8 +261,8 @@ in
           output-volume = spawn "swayosd-client" "--output-volume";
           pctl = spawn "swayosd-client" "--playerctl";
         in {
-          "XF86MonBrightnessDown".action = spawn "light" "-U" "5";
-          "XF86MonBrightnessUp".action = spawn "light" "-A" "5";
+          "XF86MonBrightnessDown".action = spawn "brightnessctl" "set" "5%-";
+          "XF86MonBrightnessUp".action = spawn "brightnessctl" "set" "+5%";
           "Mod+multi_key".action.switch-layout = "next";
                     
           # media

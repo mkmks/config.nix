@@ -7,6 +7,7 @@
   
   environment.systemPackages = with pkgs; [
     acpi
+    brightnessctl
     iw
     lm_sensors
     powertop
@@ -22,9 +23,12 @@
   };
   
   powerManagement.powertop.enable = true;
-  programs.light.enable = true;
   
   services = {
+    # brightnessctl ships 90-brightnessctl.rules, which grants the video
+    # group write access to /sys/class/backlight (same as the old
+    # programs.light module did).
+    udev.packages = [ pkgs.brightnessctl ];
     throttled.enable = true;
     tlp = {
       enable = pkgs.lib.mkDefault true;

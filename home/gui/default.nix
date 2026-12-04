@@ -12,19 +12,15 @@
       spotify
       unstable.telegram-desktop
       
-      baobab
       dconf-editor
-      pwvucontrol
       seahorse
       
       papers
       gnome-maps
       gthumb
-#      krop
       loupe
       nautilus
 
-      tradingview
       ledger-live-desktop
       trezor-suite
       unstable.sparrow # btc
@@ -62,7 +58,6 @@
 
     foliate.enable = true;
     libreoffice.enable = true;
-    lutris.enable = true;
     
     mpv = {
       enable = true;

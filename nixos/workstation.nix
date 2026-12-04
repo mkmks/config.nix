@@ -80,6 +80,7 @@
   
   programs = {
     dconf.enable = true;
+    iotop.enable = true;
     steam = {
       enable = true;
       gamescopeSession.enable = true;

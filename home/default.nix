@@ -14,4 +14,6 @@
     homeDirectory = "/home/viv";
     stateVersion = "24.05";
   };
+
+  nix.gc.automatic = true;
 }

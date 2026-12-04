@@ -35,7 +35,6 @@ column-number-mode
       yq-go
 
       # sys
-      iotop
       lsof
       procs
       psmisc
