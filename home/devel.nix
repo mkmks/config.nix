@@ -77,44 +77,7 @@
       enable = true;
     };
     
-    vscode = {
-      enable = true;
-      package = pkgs.unstable.vscode;
-      profiles.default.extensions = with pkgs.vscode-extensions; [
-        justusadam.language-haskell
-        mkhl.direnv
-        ms-vsliveshare.vsliveshare
-        ocamllabs.ocaml-platform
-        rust-lang.rust-analyzer
-        scala-lang.scala
-        scalameta.metals
-      ];
-    };
-
     # agents
-
-    codex = {
-      enable = true;
-      package = pkgs.unstable.codex;
-      settings = {
-#        model = "gpt-oss:20b";
-        model_reasoning_effort = "high";
-#        model_provider = "llama-cpp";
-        model_providers = {
-          llama-cpp = {
-            name = "llama-cpp";
-            base_url = "http://127.0.0.1:11435/v1";
-          };
-        };
-        projects = {
-          "/home/viv/repos/chess-hs-codex".trust_level = "trusted";
-          "/home/viv/repos/zama/kms".trust_level = "trusted"; 
-        };
-        approval_policy = "on-request";
-        sandbox_mode = "workspace-write";
-        web_search = "disabled";
-      };
-    };
 
     opencode = {
       enable = true;
