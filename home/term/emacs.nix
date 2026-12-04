@@ -13,7 +13,7 @@
 	    bind-key
       which-key      
 	    pretty-mode
-      ripgrep
+      rg
       ellama
       evil
       ivy

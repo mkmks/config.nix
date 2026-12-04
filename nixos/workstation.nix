@@ -47,7 +47,6 @@
       pcsc-tools
       usbutils
       v4l-utils
-      swaylock
       adwaita-icon-theme
       sbctl
       nvtopPackages.full
@@ -76,20 +75,6 @@
         iptables -A INPUT -p udp --sport 1900 --dport 1025:65535 -j ACCEPT -m comment --comment spotify
         iptables -A INPUT -p udp --sport 5353 --dport 1025:65535 -j ACCEPT -m comment --comment spotify
       '';
-    };
-    hosts = {
-      "127.0.0.1" = [
-        "local-mpc-node-1"
-        "local-mpc-node-2"
-        "local-mpc-node-3"
-        "local-mpc-node-4"
-      ];
-      "127.0.0.11" = [
-        "abcd.local-mpc-node-1"
-        "abcd.local-mpc-node-2"
-        "abcd.local-mpc-node-3"
-        "abcd.local-mpc-node-4"
-      ];
     };
   };
   

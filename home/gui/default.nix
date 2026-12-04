@@ -8,7 +8,6 @@
   home = {  
     packages = with pkgs; [
       android-file-transfer
-      libreoffice
       slack
       spotify
       unstable.telegram-desktop
@@ -62,6 +61,7 @@
     };    
 
     foliate.enable = true;
+    libreoffice.enable = true;
     lutris.enable = true;
     
     mpv = {

@@ -6,13 +6,17 @@
       apktool
       cmake-language-server
       gh
-      unstable.devenv
     ];
   };
 
   programs = {
 
     # tools
+
+    devenv = {
+      enable = true;
+      enableFishIntegration = true;
+    };
 
     direnv = {
       enable = true;

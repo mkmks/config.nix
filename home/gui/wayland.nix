@@ -4,7 +4,7 @@ let
   term-font-family = "JetBrains Mono";
   term-font-size = 9;
   term-font = "${term-font-family} ${toString term-font-size}";
-  cmd_lock = "${pkgs.swaylock}/bin/swaylock -f -c ff0000";
+  cmd_lock = "${pkgs.swaylock}/bin/swaylock -f";
   cmd_display = status: "${pkgs.niri}/bin/niri msg action power-${status}-monitors";
   terminal-apps = [ "btop" "nvtop" "ticker" "spotify_player" "wiremix" ];
   start-terminal-apps = pkgs.writeShellApplication {
@@ -129,7 +129,7 @@ in
   home = {
     packages = with pkgs; [
       waypipe
-      unstable.xwayland-satellite
+      xwayland-satellite
       
       # fonts
       cm_unicode
@@ -411,6 +411,13 @@ in
         terminal = "${pkgs.ghostty}/bin/ghostty";
       };
       theme = "android_notification";
+    };
+
+    swaylock = {
+      enable = true;
+      settings = {
+        color = "ff0000";
+      };
     };
     
     waybar = {
