@@ -98,8 +98,34 @@ in
         alias = "qwen3.8-flash-next-abliterated";
         hf-repo = "huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF:UD-Q4_K_XL";
       };
+      "qwen4-35b-a3b" = {
+        alias = "qwen4-35b-a3b";
+        hf-repo = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
+        # Read the Engram table on demand and cap expert caching on the 16 GiB GPU.
+        load-mode = "mmap";
+        lazy-mode = "on";
+        override-tensor = "per_layer_token_embd=CPU";
+        gpu-layers = "all";
+        cpu-moe = "true";
+        moe-cache-mib = "7168";
+        ctx-size = "262144";
+        parallel = "1";
+        flash-attn = "on";
+        batch-size = "256";
+        ubatch-size = "64";
+        cache-type-k = "q8_0";
+        cache-type-v = "q8_0";
+        temp = "1.0";
+        top-p = "0.95";
+        top-k = "20";
+        min-p = "0.0";
+        mmproj-auto = "true";
+      };
     });
   };
+
+  # llama-server uses ffmpeg and ffprobe to decode video inputs.
+  systemd.services.llama-cpp.path = [ pkgs.ffmpeg ];
 
   # Download GGUFs into a dedicated directory rather than the default
   # /var/cache/llama-cpp, so other tooling can share them. StateDirectory

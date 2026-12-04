@@ -88,6 +88,16 @@
       package = pkgs.opencode;
       settings = {
         "$schema" = "https://opencode.ai/config.json";
+        mcp.servers = {
+          notion = {
+            type = "remote";
+            url = "https://mcp.notion.com/mcp";
+          };
+          slack = {
+            type = "remote";
+            url = "https://mcp.slack.com/mcp";
+          };
+        };
         compaction = {
           auto = true;
           keep.tokens = 8000;
@@ -190,6 +200,16 @@
                   output = [ "text" ];
                 };
                 limit = { context = 65536; output = 8192; };
+              };
+              "qwen4-35b-a3b" = {
+                name = "qwen4-35b-a3b";
+                modelID = "qwen4-35b-a3b";
+                capabilities = {
+                  tools = true;
+                  input = [ "text" "image" "video" ];
+                  output = [ "text" ];
+                };
+                limit = { context = 262144; output = 8192; };
               };
             };
           };
