@@ -196,7 +196,6 @@ in
           { command = [ "slack" ]; }
           { command = [ "Telegram" ]; }
           { command = [ "spotify" ]; }
-          { command = [ "tradingview" ]; }
           { command = [ "${start-terminal-apps}/bin/start-terminal-apps" ]; }
         ];
         input = {
@@ -383,7 +382,6 @@ in
             matches = [
               { app-id = "^Slack$"; }
               { app-id = "^org.telegram.desktop$"; }
-              { app-id = "^spotify$"; }
             ];
             block-out-from = "screencast";
           }

@@ -9,7 +9,6 @@
     packages = with pkgs; [
       android-file-transfer
       slack
-      spotify
       unstable.telegram-desktop
       
       dconf-editor

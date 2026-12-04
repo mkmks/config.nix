@@ -144,7 +144,7 @@
                   input = [ "text" "image" "video" ];
                   output = [ "text" ];
                 };
-                limit = { context = 262144; output = 8192; };
+                limit = { context = 320000; output = 131072; };
               };
             };
           };

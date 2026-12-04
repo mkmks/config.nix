@@ -73,7 +73,7 @@ in
         gpu-layers = "all";
         cpu-moe = "true";
         moe-cache-mib = "7168";
-        ctx-size = "262144";
+        ctx-size = "320000";
         parallel = "1";
         flash-attn = "on";
         batch-size = "256";
@@ -84,6 +84,8 @@ in
         top-p = "0.95";
         top-k = "20";
         min-p = "0.0";
+        repeat-penalty = "1.0";
+        presence-penalty = "0.0";
         mmproj-auto = "true";
       };
     });
