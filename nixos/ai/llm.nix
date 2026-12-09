@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   # llama-server preset shared by all Qwen3.8-Flash-Next variants; only the
@@ -104,5 +104,66 @@ in
     Environment = lib.mkForce [
       "LLAMA_CACHE=/var/lib/models"
     ];
+  };
+
+  environment.etc."ssh/agent-sandbox-github-known-hosts".source = ./github-known-hosts;
+
+  systemd.user.services.agent-sandbox-github = {
+    description = "Dedicated GitHub SSH agent for the sandbox";
+    wantedBy = [ "default.target" ];
+    unitConfig.ConditionUser = "!@system";
+    serviceConfig = {
+      Type = "exec";
+      RuntimeDirectory = "agent-sandbox-github";
+      RuntimeDirectoryMode = "0700";
+      ExecStart = ''${pkgs.openssh}/bin/ssh-agent -D -P "" -a %t/agent-sandbox-github/agent.sock'';
+      SuccessExitStatus = 2;
+    };
+  };
+
+  # Loopback gateways for the agent sandbox's restricted QEMU network.
+  services.caddy = {
+    enable = true;
+    virtualHosts."http://:48080" = {
+      listenAddresses = [ "127.0.0.1" ];
+      logFormat = null;
+      extraConfig = ''
+        @completion {
+          method POST
+          path /v1/chat/completions
+          query ""
+        }
+        handle @completion {
+          reverse_proxy 127.0.0.1:${toString config.services.llama-cpp.settings.port} {
+            header_up -Authorization
+            header_up -Cookie
+          }
+        }
+        handle {
+          respond 403
+        }
+      '';
+    };
+    virtualHosts."http://:48081" = {
+      listenAddresses = [ "127.0.0.1" ];
+      logFormat = null;
+      extraConfig = ''
+        @cache {
+          method GET HEAD
+          path /nix-cache-info /*.narinfo /nar/*
+          query ""
+        }
+        handle @cache {
+          reverse_proxy https://cache.nixos.org {
+            header_up Host cache.nixos.org
+            header_up -Authorization
+            header_up -Cookie
+          }
+        }
+        handle {
+          respond 403
+        }
+      '';
+    };
   };
 }

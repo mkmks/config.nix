@@ -39,6 +39,16 @@ rec {
   };
 
   outputs = { self, nixos, home-manager, ... }@inputs: let
+    opencode-overlay = final: _prev: let
+      upstream = inputs.opencode.packages.${final.stdenv.hostPlatform.system}.opencode;
+    in {
+      opencode = upstream.override {
+        # The v2.4.4 dependency hash doesn't match on x86_64-linux.
+        node_modules = upstream.node_modules.override {
+          hash = "sha256-9UT1bxXzWyavSQuQed8P7jBGd21qIPQYIA7fnn2K2jI=";
+        };
+      };
+    };
     unstable-overlay = (final: prev: {
       unstable = import inputs.nixpkgs-unstable {
         system = prev.stdenv.hostPlatform.system;
@@ -76,6 +86,12 @@ rec {
         };
 
       nixosConfigurations = {
+        agent-sandbox = nixos.lib.nixosSystem {
+          modules = [
+            ./nixos/hosts/agent-sandbox.nix
+            { nixpkgs.overlays = [ opencode-overlay ]; }
+          ];
+        };
         schildpad = nixos.lib.nixosSystem {
           modules = [
             ./nixos/hosts/schildpad.nix
@@ -95,6 +111,9 @@ rec {
             inputs.ethereum-nix.nixosModules.erigon
             ./nixos/blockchains
             ./nixos/ai
+            (import ./nixos/ai/agent-sandbox-host.nix {
+              vm = self.nixosConfigurations.agent-sandbox.config.system.build.vm;
+            })
             ./nixos/hosts/hivemind.nix
              {
               services.llama-cpp.package = inputs.llama-cpp.packages.x86_64-linux.cuda;
@@ -132,16 +151,7 @@ rec {
                   inputs.emacs.overlays.emacs
                   inputs.emacs.overlays.package
                   inputs.niri.overlays.niri
-                  (_final: _prev: let
-                    upstream = inputs.opencode.packages.${system}.opencode;
-                  in {
-                    opencode = upstream.override {
-                      # The v2.4.4 dependency hash doesn't match on x86_64-linux.
-                      node_modules = upstream.node_modules.override {
-                        hash = "sha256-9UT1bxXzWyavSQuQed8P7jBGd21qIPQYIA7fnn2K2jI=";
-                      };
-                    };
-                  })
+                  opencode-overlay
                   unstable-overlay
                 ];
               };
