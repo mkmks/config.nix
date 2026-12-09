@@ -9,11 +9,12 @@ let
   shuntDirectory = "agent-sandbox-openai";
   modelGatewaySocket = "/run/${shuntDirectory}/ingress/gateway.sock";
   shuntTokenFile = "/run/${shuntDirectory}/gateway.env";
-  inherit (import ./credentials.nix) stateDirectory codex;
+  inherit (import ./credentials.nix) stateDirectory shuntAuth;
   policy = import ./policy.nix;
   inherit (policy)
     dependencies
     localModel
+    modelProviders
     research
     shunt
     ;
@@ -31,22 +32,29 @@ let
       default_provider = "unmapped";
       auth.tokens_env = "SHUNT_CLIENT_TOKENS";
     };
-    providers = {
-      codex = {
-        kind = "responses";
-        base_url = shunt.codexUpstream;
-        auth = "chatgpt_oauth";
+    providers =
+      lib.mapAttrs (
+        name: provider:
+        (removeAttrs provider [ "baseUrl" ])
+        // {
+          base_url = provider.baseUrl;
+          inherit (shuntAuth.${name}) auth;
+        }
+        // lib.optionalAttrs (shuntAuth.${name}.auth == "api_key") {
+          api_key_env = shuntAuth.${name}.apiKey.env;
+        }
+      ) modelProviders
+      // {
+        # Unmapped requests must not fall through to shunt's Anthropic default.
+        unmapped = {
+          kind = "anthropic";
+          base_url = "http://127.0.0.1:0";
+          auth = "passthrough";
+        };
       };
-      # Unmapped requests must not fall through to shunt's Anthropic default.
-      unmapped = {
-        kind = "anthropic";
-        base_url = "http://127.0.0.1:0";
-        auth = "passthrough";
-      };
-    };
     routes = lib.mapAttrsToList (model: { provider, upstream_model, ... }: {
       inherit model provider upstream_model;
-    }) (import ./openai-models.nix);
+    }) (import ./models.nix);
   };
 in
 {
@@ -236,9 +244,22 @@ in
       Restart = "on-failure";
     };
     script = ''
+      ${lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (
+          name: auth:
+          lib.optionalString (auth ? apiKey) ''
+            keyFile="$STATE_DIRECTORY/${auth.apiKey.file}"
+            if [[ ! -s "$keyFile" ]]; then
+              echo "Missing $keyFile; store the ${name} API key there." >&2
+              exit 1
+            fi
+            export ${auth.apiKey.env}="$(< "$keyFile")"
+          ''
+        ) shuntAuth
+      )}
       export SHUNT_CLIENT_TOKENS="sandbox:$SHUNT_TOKEN"
-      export SHUNT_CODEX_ACCOUNTS_DIR="$STATE_DIRECTORY/${codex.directory}"
-      export CODEX_AUTH_FILE="$STATE_DIRECTORY/${codex.authFile}"
+      export SHUNT_CODEX_ACCOUNTS_DIR="$STATE_DIRECTORY/${shuntAuth.codex.directory}"
+      export CODEX_AUTH_FILE="$STATE_DIRECTORY/${shuntAuth.codex.authFile}"
       ${pkgs.coreutils}/bin/install -d -m 0700 -- "$SHUNT_CODEX_ACCOUNTS_DIR"
       exec ${lib.getExe shuntPackage} run --config ${shuntConfig}
     '';

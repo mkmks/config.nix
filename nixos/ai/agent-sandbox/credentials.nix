@@ -1,6 +1,7 @@
 # Credentials the sandbox can use through hivemind, plus SSH login keys.
-# This file contains paths and public keys only. Network and tool access
-# is set in policy.nix; private keys and tokens are provisioned on the host.
+# This file contains paths, auth modes, and public keys only. Network and
+# tool access is set in policy.nix; private keys and tokens are provisioned
+# on the host.
 {
   # Relative to XDG_STATE_HOME (normally ~/.local/state).
   stateDirectory = "agent-sandbox";
@@ -19,10 +20,22 @@
   # Repository access follows that login; the MCP tool allowlist is in policy.nix.
   githubApi.host = "github.com";
 
-  # Codex OAuth, set by `agent-sandbox login-openai` and read by Shunt.
-  codex = rec {
-    directory = "codex"; # Relative to stateDirectory.
-    authFile = "${directory}/auth.json";
+  # How Shunt authenticates to the providers in policy.nix.
+  # Paths are relative to stateDirectory; key files hold one bare token.
+  shuntAuth = {
+    abliteration = {
+      auth = "api_key";
+      apiKey = {
+        env = "ABLIT_KEY";
+        file = "abliteration.key";
+      };
+    };
+    # Codex OAuth, set by `agent-sandbox login-openai` and read by Shunt.
+    codex = rec {
+      auth = "chatgpt_oauth";
+      directory = "codex";
+      authFile = "${directory}/auth.json";
+    };
   };
 
   # Public keys allowed to log in as agent over the host's SSH forward.

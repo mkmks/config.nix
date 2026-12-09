@@ -82,9 +82,21 @@ rec {
   shunt = {
     guestPort = 8086;
     hostPort = 48087;
-    codexUpstream = "https://chatgpt.com/backend-api";
     methods = [ "POST" ];
     paths = [ "/v1/messages" ];
+  };
+
+  # Host-side model endpoints reachable through Shunt.
+  # Authentication for each provider is in credentials.nix.
+  modelProviders = {
+    abliteration = {
+      kind = "anthropic";
+      baseUrl = "https://api.abliteration.ai";
+    };
+    codex = {
+      kind = "responses";
+      baseUrl = "https://chatgpt.com/backend-api";
+    };
   };
 
   # OpenCode permissions are separate from the network grants above.

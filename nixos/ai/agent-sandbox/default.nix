@@ -2,7 +2,7 @@
 { lib, pkgs, ... }:
 
 let
-  inherit (import ./credentials.nix) stateDirectory githubSsh codex;
+  inherit (import ./credentials.nix) stateDirectory githubSsh shuntAuth;
   inherit (import ./policy.nix) sshAgent;
   loadGithubSshKey = pkgs.writeShellApplication {
     name = "agent-sandbox-load-github-ssh-key";
@@ -94,7 +94,7 @@ in
           login-openai)
             umask 077
             state="''${XDG_STATE_HOME:-$HOME/.local/state}/${stateDirectory}"
-            export CODEX_HOME="$state/${codex.directory}"
+            export CODEX_HOME="$state/${shuntAuth.codex.directory}"
             install -d -m 0700 -- "$state" "$CODEX_HOME"
             exec ${lib.getExe pkgs.codex} -c cli_auth_credentials_store='"file"' login
             ;;

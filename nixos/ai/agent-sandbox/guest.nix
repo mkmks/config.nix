@@ -147,15 +147,10 @@ in
       name = "OpenAI on hivemind";
       package = "@opencode/ai/providers/anthropic-compatible";
       settings.baseURL = "http://${guestEndpoint policy.shunt.guestPort}/v1";
-      models = lib.mapAttrs (id: { limit, ... }: {
+      models = lib.mapAttrs (id: { limit, capabilities, ... }: {
         name = id;
-        inherit limit;
-        capabilities = {
-          tools = true;
-          input = [ "text" "image" ];
-          output = [ "text" ];
-        };
-      }) (import ./openai-models.nix);
+        inherit limit capabilities;
+      }) (import ./models.nix);
     };
   };
 
