@@ -5,6 +5,10 @@ let
   githubAgentRelay = hostPkgs.writeShellScript "agent-sandbox-github-relay" ''
     exec ${lib.getExe hostPkgs.python3} -I ${../ai/github-agent-relay.py} ${../ai/github-known-hosts}
   '';
+  openaiRelay = hostPkgs.writeShellScript "agent-sandbox-openai-relay" ''
+    runtime="''${XDG_RUNTIME_DIR:-/run/user/$(${hostPkgs.coreutils}/bin/id -u)}"
+    exec ${lib.getExe hostPkgs.socat} STDIO "UNIX-CONNECT:$runtime/agent-sandbox-openai/gateway.sock"
+  '';
   workspaceBytes = toString (100 * 1024 * 1024 * 1024);
   workspaceImage = hostPkgs.writeShellApplication {
     name = "agent-sandbox-workspace-image";
@@ -48,12 +52,16 @@ in
             drive
         );
       };
-      # SLiRP runs the relay on the host without exposing its agent socket on TCP.
+      # SLiRP relays these guest connections into private host Unix sockets.
       options.virtualisation.qemu.networkingOptions = lib.mkOption {
         apply = map (
           lib.replaceStrings
             [ "-netdev user,id=user.0," ]
-            [ "-netdev user,id=user.0,'guestfwd=tcp:10.0.2.100:8083-cmd:${githubAgentRelay}'," ]
+            [ (lib.concatStrings [
+              "-netdev user,id=user.0,"
+              "'guestfwd=tcp:10.0.2.100:8083-cmd:${githubAgentRelay}',"
+              "'guestfwd=tcp:10.0.2.100:8086-cmd:${openaiRelay}',"
+            ]) ]
         );
       };
     }
@@ -211,7 +219,7 @@ in
 
   environment.etc."opencode/opencode.json".text = builtins.toJSON {
     "$schema" = "https://opencode.ai/config.json";
-    model = "llama-cpp/qwen4-35b-a3b";
+    model = "openai-host/openai-gpt-6.2-sol";
     websearch = false;
     permissions = [
       { action = "research_*"; resource = "*"; effect = "allow"; }
@@ -238,6 +246,20 @@ in
         };
         limit = { context = 300000; output = 131072; };
       };
+    };
+    providers.openai-host = {
+      name = "OpenAI on hivemind";
+      package = "@opencode/ai/providers/anthropic-compatible";
+      settings.baseURL = "http://10.0.2.100:8086/v1";
+      models = lib.mapAttrs (id: { limit, ... }: {
+        name = id;
+        inherit limit;
+        capabilities = {
+          tools = true;
+          input = [ "text" "image" ];
+          output = [ "text" ];
+        };
+      }) (import ../ai/agent-sandbox-openai-models.nix);
     };
   };
 

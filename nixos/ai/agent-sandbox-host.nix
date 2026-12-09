@@ -16,6 +16,8 @@ let
   '';
 in
 {
+  imports = [ ./agent-sandbox-openai.nix ];
+
   systemd.user.services.agent-sandbox = {
     description = "Agent sandbox VM";
     serviceConfig = {
@@ -44,7 +46,7 @@ in
       name = "agent-sandbox";
       runtimeInputs = [ pkgs.coreutils pkgs.openssh pkgs.systemd ];
       text = ''
-        usage='Usage: agent-sandbox {start|stop|load-key}'
+        usage='Usage: agent-sandbox {start|stop|ssh-add|login-openai}'
         if [[ $# -ne 1 ]]; then
           echo "$usage" >&2
           exit 2
@@ -54,7 +56,7 @@ in
           start|stop)
             exec systemctl --user "$1" agent-sandbox.service
             ;;
-          load-key)
+          ssh-add)
             key="$HOME/.ssh/agent-sandbox-github"
             if [[ ! -r "$key" || ! -r "$key.pub" ]]; then
               printf 'The sandbox needs both %s and %s.pub on the host.\n' "$key" "$key" >&2
@@ -67,6 +69,13 @@ in
               sleep 0.1
             done
             exec ssh-add -k -H ${./github-known-hosts} -h git@github.com "$key"
+            ;;
+          login-openai)
+            umask 077
+            state="''${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox-openai"
+            install -d -m 0700 "$state" "$state/codex"
+            export CODEX_HOME="$state/codex"
+            exec ${lib.getExe pkgs.codex} -c cli_auth_credentials_store='"file"' login
             ;;
           -h|--help)
             echo "$usage"
