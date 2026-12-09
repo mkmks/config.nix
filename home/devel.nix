@@ -32,6 +32,8 @@
       };
     };
 
+    k9s.enable = true;
+
     # editors
 
     emacs.extraPackages = e: with e; [
