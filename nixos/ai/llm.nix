@@ -36,6 +36,8 @@ let
   };
 in
 {
+  imports = [ ./web-research.nix ];
+
   # The server binary comes from services.llama-cpp.package: the pinned CUDA
   # build of the llama-cpp flake input on hivemind, set there in flake.nix.
   services.llama-cpp = {

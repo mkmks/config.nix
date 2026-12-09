@@ -5,9 +5,10 @@ let
   githubAgentRelay = hostPkgs.writeShellScript "agent-sandbox-github-relay" ''
     exec ${lib.getExe hostPkgs.python3} -I ${../ai/github-agent-relay.py} ${../ai/github-known-hosts}
   '';
+  workspaceBytes = toString (100 * 1024 * 1024 * 1024);
   workspaceImage = hostPkgs.writeShellApplication {
     name = "agent-sandbox-workspace-image";
-    runtimeInputs = [ hostPkgs.coreutils hostPkgs.qemu-utils ];
+    runtimeInputs = [ hostPkgs.coreutils hostPkgs.jq hostPkgs.qemu-utils ];
     text = ''
       image=''${NIX_WORKSPACE_IMAGE:-"$(dirname -- "$1")/workspace.qcow2"}
       if [[ "$image" != /* || "$image" == "$1" || "$image" -ef "$1" ]]; then
@@ -18,9 +19,15 @@ let
       if [[ ! -e "$image" ]]; then
         temporary=$(mktemp -- "$image.XXXXXX")
         trap 'rm -f -- "$temporary"' EXIT
-        qemu-img create -q -f qcow2 "$temporary" 16G
+        qemu-img create -q -f qcow2 "$temporary" ${workspaceBytes}
         # Publish the disk atomically without replacing one from another launcher.
         ln -T -- "$temporary" "$image" || [[ -f "$image" ]]
+      fi
+
+      # Expand existing images before QEMU opens them. Never shrink a larger workspace.
+      size=$(qemu-img info -f qcow2 --output=json "$image" | jq -er '."virtual-size" | numbers')
+      if (( size < ${workspaceBytes} )); then
+        qemu-img resize -q -f qcow2 "$image" ${workspaceBytes}
       fi
 
       printf '%s\n' "$image"
@@ -59,7 +66,7 @@ in
   virtualisation = {
     graphics = false;
     cores = 4;
-    memorySize = 4096;
+    memorySize = 16 * 1024;
     diskSize = 16 * 1024;
     useBootLoader = true;
     mountHostNixStore = false;
@@ -69,6 +76,7 @@ in
         device = "/dev/disk/by-id/virtio-workspace";
         fsType = "ext4";
         autoFormat = true;
+        autoResize = true;
         options = [ "nodev" "nosuid" ];
       };
     };
@@ -93,6 +101,11 @@ in
         from = "guest";
         guest = { address = "10.0.2.100"; port = 8082; };
         host = { address = "ssh.github.com"; port = 443; };
+      }
+      {
+        from = "guest";
+        guest = { address = "10.0.2.100"; port = 8084; };
+        host = { address = "127.0.0.1"; port = 48084; };
       }
     ];
     # The standard runner adds writable exchange directories by default.
@@ -139,6 +152,12 @@ in
   systemd.services.agent-sandbox-github.serviceConfig = {
     ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd 10.0.2.100:8083";
     DynamicUser = true;
+  };
+
+  programs.git = {
+    enable = true;
+    # Route GitHub clone URLs through the guest's SSH forwarding rule.
+    config.url."ssh://git@github.com/".insteadOf = "https://github.com/";
   };
 
   programs.ssh = {
@@ -193,6 +212,19 @@ in
   environment.etc."opencode/opencode.json".text = builtins.toJSON {
     "$schema" = "https://opencode.ai/config.json";
     model = "llama-cpp/qwen4-35b-a3b";
+    websearch = false;
+    permissions = [
+      { action = "research_*"; resource = "*"; effect = "allow"; }
+      { action = "webfetch"; resource = "*"; effect = "deny"; }
+    ];
+    mcp.servers.research = {
+      type = "remote";
+      url = "http://10.0.2.100:8084/mcp";
+      oauth = false;
+      protocol = "legacy";
+      codemode = false;
+      timeout.execution = 45 * 1000;
+    };
     providers.llama-cpp = {
       name = "llama-server (hivemind)";
       package = "@opencode/ai/providers/openai-compatible";
@@ -209,8 +241,5 @@ in
     };
   };
 
-  environment.systemPackages = with pkgs; [
-    git
-    opencode
-  ];
+  environment.systemPackages = [ pkgs.opencode ];
 }
