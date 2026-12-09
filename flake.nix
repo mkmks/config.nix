@@ -90,7 +90,12 @@ rec {
           modules = [
             ./nixos/ai/agent-sandbox/guest.nix
             ./nixos/ai/agent-sandbox/launcher.nix
-            { nixpkgs.overlays = [ opencode-overlay ]; }
+            {
+              nixpkgs.overlays = [ opencode-overlay ];
+              programs.git.config.user = {
+                inherit (self.homeConfigurations.viv.config.programs.git.settings.user) name email;
+              };
+            }
           ];
         };
         schildpad = nixos.lib.nixosSystem {
