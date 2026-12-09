@@ -63,16 +63,22 @@ in
 
   # SLiRP relays these guest connections into private host Unix sockets.
   options.virtualisation.qemu.networkingOptions = lib.mkOption {
-    apply = map (
-      lib.replaceStrings
-        [ "-netdev user,id=user.0," ]
-        [ (lib.concatStrings [
-          "-netdev user,id=user.0,"
+    apply =
+      networkOptions:
+      let
+        prefix = "-netdev user,id=user.0,";
+        isUserNetwork = lib.hasPrefix prefix;
+        relays = lib.concatStrings [
           "'guestfwd=tcp:${guestEndpoint policy.githubSsh.signerPort}-cmd:${githubAgentRelay}',"
           "'guestfwd=tcp:${guestEndpoint policy.githubMcp.guestPort}-cmd:${githubMcpRelay}',"
           "'guestfwd=tcp:${guestEndpoint policy.shunt.guestPort}-cmd:${modelGatewayRelay}',"
-        ]) ]
-    );
+        ];
+      in
+      assert lib.assertMsg (builtins.length (builtins.filter isUserNetwork networkOptions) == 1)
+        "agent-sandbox: expected exactly one QEMU network option starting with '${prefix}' to attach guest relays";
+      map (
+        option: if isUserNetwork option then prefix + relays + lib.removePrefix prefix option else option
+      ) networkOptions;
   };
 
   config.virtualisation = {

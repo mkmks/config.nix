@@ -26,36 +26,42 @@ let
   caddy = config.services.caddy;
 
   shuntPackage = pkgs.callPackage ../../../pkgs/shunt { };
-  shuntConfig = (pkgs.formats.toml { }).generate "agent-sandbox-shunt.toml" {
-    server = {
-      bind = "${policy.hostLoopback}:${toString shunt.hostPort}";
-      default_provider = "unmapped";
-      auth.tokens_env = "SHUNT_CLIENT_TOKENS";
-    };
-    providers =
-      lib.mapAttrs (
-        name: provider:
-        (removeAttrs provider [ "baseUrl" ])
-        // {
-          base_url = provider.baseUrl;
-          inherit (shuntAuth.${name}) auth;
-        }
-        // lib.optionalAttrs (shuntAuth.${name}.auth == "api_key") {
-          api_key_env = shuntAuth.${name}.apiKey.env;
-        }
-      ) modelProviders
-      // {
-        # Unmapped requests must not fall through to shunt's Anthropic default.
-        unmapped = {
-          kind = "anthropic";
-          base_url = "http://127.0.0.1:0";
-          auth = "passthrough";
-        };
+  makeShuntConfig =
+    name: providers:
+    (pkgs.formats.toml { }).generate name {
+      server = {
+        bind = "${policy.hostLoopback}:${toString shunt.hostPort}";
+        default_provider = "unmapped";
+        auth.tokens_env = "SHUNT_CLIENT_TOKENS";
       };
-    routes = lib.mapAttrsToList (model: { provider, upstream_model, ... }: {
-      inherit model provider upstream_model;
-    }) (import ./models.nix);
-  };
+      providers =
+        lib.mapAttrs (
+          name: provider:
+          (removeAttrs provider [ "baseUrl" ])
+          // {
+            base_url = provider.baseUrl;
+            inherit (shuntAuth.${name}) auth;
+          }
+          // lib.optionalAttrs (shuntAuth.${name}.auth == "api_key") {
+            api_key_env = shuntAuth.${name}.apiKey.env;
+          }
+        ) providers
+        // {
+          # Unmapped requests must not fall through to shunt's Anthropic default.
+          unmapped = {
+            kind = "anthropic";
+            base_url = "http://127.0.0.1:0";
+            auth = "passthrough";
+          };
+        };
+      routes = lib.mapAttrsToList (model: { provider, upstream_model, ... }: {
+        inherit model provider upstream_model;
+      }) (lib.filterAttrs (_: model: builtins.hasAttr model.provider providers) (import ./models.nix));
+    };
+  shuntConfig = makeShuntConfig "agent-sandbox-shunt.toml" modelProviders;
+  codexOnlyShuntConfig = makeShuntConfig "agent-sandbox-shunt-codex-only.toml" (
+    removeAttrs modelProviders [ "abliteration" ]
+  );
 in
 {
   services.caddy = {
@@ -244,24 +250,19 @@ in
       Restart = "on-failure";
     };
     script = ''
-      ${lib.concatStringsSep "\n" (
-        lib.mapAttrsToList (
-          name: auth:
-          lib.optionalString (auth ? apiKey) ''
-            keyFile="$STATE_DIRECTORY/${auth.apiKey.file}"
-            if [[ ! -s "$keyFile" ]]; then
-              echo "Missing $keyFile; store the ${name} API key there." >&2
-              exit 1
-            fi
-            export ${auth.apiKey.env}="$(< "$keyFile")"
-          ''
-        ) shuntAuth
-      )}
+      config=${shuntConfig}
+      keyFile="$STATE_DIRECTORY/${shuntAuth.abliteration.apiKey.file}"
+      if [[ -f "$keyFile" && -r "$keyFile" ]] && key="$(< "$keyFile")" && [[ -n "$key" ]]; then
+        export ${shuntAuth.abliteration.apiKey.env}="$key"
+      else
+        echo "No readable Abliteration API key in $keyFile; starting Shunt with Codex only." >&2
+        config=${codexOnlyShuntConfig}
+      fi
       export SHUNT_CLIENT_TOKENS="sandbox:$SHUNT_TOKEN"
       export SHUNT_CODEX_ACCOUNTS_DIR="$STATE_DIRECTORY/${shuntAuth.codex.directory}"
       export CODEX_AUTH_FILE="$STATE_DIRECTORY/${shuntAuth.codex.authFile}"
       ${pkgs.coreutils}/bin/install -d -m 0700 -- "$SHUNT_CODEX_ACCOUNTS_DIR"
-      exec ${lib.getExe shuntPackage} run --config ${shuntConfig}
+      exec ${lib.getExe shuntPackage} run --config "$config"
     '';
   };
 }
