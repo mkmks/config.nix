@@ -54,6 +54,21 @@ let
       fi
     '';
   };
+  power-menu = pkgs.writeShellApplication {
+    name = "power-menu";
+    runtimeInputs = [
+      config.programs.niri.package
+      pkgs.rofi
+      pkgs.systemd
+    ];
+    text = ''
+      choice=$(printf 'Suspend\nTurn off screens\n' | rofi -dmenu -i -p "power")
+      case "$choice" in
+        "Suspend") systemctl suspend ;;
+        "Turn off screens") niri msg action power-off-monitors ;;
+      esac
+    '';
+  };
 in
 {
   dconf.settings = {
@@ -297,8 +312,7 @@ in
           "Mod+c".action = spawn "emacsclient" "-cn";
           "Mod+v".action.screenshot = { show-pointer =  false; };
           "Mod+b".action = spawn "rofi" "-show" "window";
-          "Mod+Ctrl+z".action = spawn "systemctl" "suspend";
-          "Mod+Ctrl+z".allow-when-locked = true;
+          "Mod+Ctrl+z".action = spawn "${power-menu}/bin/power-menu";
           "Mod+Ctrl+c".action = close-window;
           # layouts
           "Mod+escape".action = open-overview;
