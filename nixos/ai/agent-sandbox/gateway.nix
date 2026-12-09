@@ -1,14 +1,53 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
+  shuntDirectory = "agent-sandbox-openai";
+  modelGatewaySocket = "/run/${shuntDirectory}/ingress/gateway.sock";
+  shuntTokenFile = "/run/${shuntDirectory}/gateway.env";
+  inherit (import ./credentials.nix) stateDirectory codex;
   policy = import ./policy.nix;
-  inherit (policy) dependencies localModel openai research;
+  inherit (policy)
+    dependencies
+    localModel
+    research
+    shunt
+    ;
   join = lib.concatStringsSep " ";
   hosts = join dependencies.https.hosts;
 
   # The VM and its Shunt service run as this user on hivemind.
   sandboxUser = "viv";
   caddy = config.services.caddy;
+
+  shuntPackage = pkgs.callPackage ../../../pkgs/shunt { };
+  shuntConfig = (pkgs.formats.toml { }).generate "agent-sandbox-shunt.toml" {
+    server = {
+      bind = "${policy.hostLoopback}:${toString shunt.hostPort}";
+      default_provider = "unmapped";
+      auth.tokens_env = "SHUNT_CLIENT_TOKENS";
+    };
+    providers = {
+      codex = {
+        kind = "responses";
+        base_url = shunt.codexUpstream;
+        auth = "chatgpt_oauth";
+      };
+      # Unmapped requests must not fall through to shunt's Anthropic default.
+      unmapped = {
+        kind = "anthropic";
+        base_url = "http://127.0.0.1:0";
+        auth = "passthrough";
+      };
+    };
+    routes = lib.mapAttrsToList (model: { provider, upstream_model, ... }: {
+      inherit model provider upstream_model;
+    }) (import ./openai-models.nix);
+  };
 in
 {
   services.caddy = {
@@ -112,19 +151,20 @@ in
         '';
       };
 
-      # OpenAI models via the user's Shunt service.
-      ${openai.caddySite} = {
+      # Host-authenticated models via the user's Shunt service.
+      "http://:48086" = {
+        # A site label; the listener is a Unix socket.
         # Only the VM launcher can traverse the socket's directory besides Caddy.
-        listenAddresses = [ "unix/${openai.socket}|0222" ];
+        listenAddresses = [ "unix/${modelGatewaySocket}|0222" ];
         logFormat = null;
         extraConfig = ''
           @messages {
-            method ${join openai.methods}
-            path ${join openai.paths}
+            method ${join shunt.methods}
+            path ${join shunt.paths}
             query ""
           }
           handle @messages {
-            reverse_proxy ${policy.hostLoopback}:${toString openai.shuntPort} {
+            reverse_proxy ${policy.hostLoopback}:${toString shunt.hostPort} {
               header_up -X-Api-Key
               header_up -Cookie
               header_up -X-Shunt-Token
@@ -142,8 +182,8 @@ in
   };
 
   systemd.services.caddy.serviceConfig = {
-    EnvironmentFile = openai.tokenFile;
-    ReadWritePaths = [ (dirOf openai.socket) ];
+    EnvironmentFile = shuntTokenFile;
+    ReadWritePaths = [ (dirOf modelGatewaySocket) ];
   };
 
   systemd.services.agent-sandbox-openai-access = {
@@ -153,24 +193,54 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      RuntimeDirectory = openai.runtimeDir;
+      RuntimeDirectory = shuntDirectory;
       RuntimeDirectoryMode = "0700";
       RuntimeDirectoryPreserve = true;
       UMask = "0077";
     };
-    path = [ pkgs.acl pkgs.coreutils pkgs.openssl ];
+    path = [
+      pkgs.acl
+      pkgs.coreutils
+      pkgs.openssl
+    ];
     script = ''
       install -d -m 0700 -o ${caddy.user} -g ${caddy.group} "$RUNTIME_DIRECTORY/ingress"
       setfacl -m u:${sandboxUser}:--x "$RUNTIME_DIRECTORY/ingress"
       setfacl -m u:${sandboxUser}:--x,u:${caddy.user}:--x "$RUNTIME_DIRECTORY"
 
-      if [[ ! -s ${openai.tokenFile} ]]; then
+      if [[ ! -s ${shuntTokenFile} ]]; then
         token="$(openssl rand -hex 32)"
-        temporary=$(mktemp "$RUNTIME_DIRECTORY/gateway.env.XXXXXX")
+        temporary=$(mktemp "$RUNTIME_DIRECTORY/${baseNameOf shuntTokenFile}.XXXXXX")
         printf 'SHUNT_TOKEN=%s\n' "$token" > "$temporary"
         setfacl -m u:${sandboxUser}:r-- "$temporary"
-        mv -T -- "$temporary" ${openai.tokenFile}
+        mv -T -- "$temporary" ${shuntTokenFile}
       fi
+    '';
+  };
+
+  systemd.user.services.agent-sandbox = {
+    wants = [ "agent-sandbox-openai.service" ];
+    after = [ "agent-sandbox-openai.service" ];
+    environment.AGENT_SANDBOX_MODEL_GATEWAY_SOCKET = modelGatewaySocket;
+  };
+
+  systemd.user.services.agent-sandbox-openai = {
+    description = "Host-authenticated model gateway for the agent sandbox";
+    partOf = [ "agent-sandbox.service" ];
+    serviceConfig = {
+      Type = "exec";
+      EnvironmentFile = shuntTokenFile;
+      StateDirectory = stateDirectory;
+      StateDirectoryMode = "0700";
+      UMask = "0077";
+      Restart = "on-failure";
+    };
+    script = ''
+      export SHUNT_CLIENT_TOKENS="sandbox:$SHUNT_TOKEN"
+      export SHUNT_CODEX_ACCOUNTS_DIR="$STATE_DIRECTORY/${codex.directory}"
+      export CODEX_AUTH_FILE="$STATE_DIRECTORY/${codex.authFile}"
+      ${pkgs.coreutils}/bin/install -d -m 0700 -- "$SHUNT_CODEX_ACCOUNTS_DIR"
+      exec ${lib.getExe shuntPackage} run --config ${shuntConfig}
     '';
   };
 }

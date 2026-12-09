@@ -2,6 +2,25 @@
 { lib, pkgs, ... }:
 
 let
+  inherit (import ./credentials.nix) stateDirectory githubSsh codex;
+  inherit (import ./policy.nix) sshAgent;
+  loadGithubSshKey = pkgs.writeShellApplication {
+    name = "agent-sandbox-load-github-ssh-key";
+    runtimeInputs = [ pkgs.coreutils pkgs.openssh ];
+    text = ''
+      key="$HOME/${githubSsh.identityFile}"
+      if [[ ! -r "$key" || ! -r "$key.pub" ]]; then
+        printf 'The sandbox needs both %s and %s.pub on the host.\n' "$key" "$key" >&2
+        exit 1
+      fi
+      export SSH_AUTH_SOCK="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${sshAgent.socket}"
+      for _ in {1..50}; do
+        [[ -S "$SSH_AUTH_SOCK" ]] && break
+        sleep 0.1
+      done
+      exec ssh-add -k -H ${githubSsh.knownHosts} -h ${lib.escapeShellArg githubSsh.destination} "$key"
+    '';
+  };
   stopVm = pkgs.writeShellScript "agent-sandbox-stop" ''
     set -euo pipefail
     if [[ -z "''${MAINPID:-}" || ! -S "$RUNTIME_DIRECTORY/monitor.sock" ]]; then
@@ -17,25 +36,11 @@ let
 in
 {
   imports = [
+    ./github.nix
     ./gateway.nix
-    ./openai.nix
     ./research.nix
+    ./ssh-agent.nix
   ];
-
-  environment.etc."ssh/agent-sandbox-github-known-hosts".source = ./github-known-hosts;
-
-  systemd.user.services.agent-sandbox-github = {
-    description = "Dedicated GitHub SSH agent for the sandbox";
-    wantedBy = [ "default.target" ];
-    unitConfig.ConditionUser = "!@system";
-    serviceConfig = {
-      Type = "exec";
-      RuntimeDirectory = "agent-sandbox-github";
-      RuntimeDirectoryMode = "0700";
-      ExecStart = ''${pkgs.openssh}/bin/ssh-agent -D -P "" -a %t/agent-sandbox-github/agent.sock'';
-      SuccessExitStatus = 2;
-    };
-  };
 
   systemd.user.services.agent-sandbox = {
     description = "Agent sandbox VM";
@@ -43,11 +48,16 @@ in
       Type = "exec";
       RuntimeDirectory = "agent-sandbox-vm";
       RuntimeDirectoryMode = "0700";
-      StateDirectory = "agent-sandbox";
+      StateDirectory = stateDirectory;
       StateDirectoryMode = "0700";
       ExecStop = stopVm;
       TimeoutStopSec = "60s";
     };
+    preStart = ''
+      if ! SSH_ASKPASS_REQUIRE=never ${lib.getExe loadGithubSshKey} </dev/null; then
+        echo 'GitHub SSH key was not loaded automatically; run agent-sandbox ssh-add if needed.' >&2
+      fi
+    '';
     script = ''
       # Use a fresh system disk for each guest build, with one shared workspace disk.
       system=$(${pkgs.coreutils}/bin/readlink ${vm}/system)
@@ -63,7 +73,7 @@ in
   environment.systemPackages = [
     (pkgs.writeShellApplication {
       name = "agent-sandbox";
-      runtimeInputs = [ pkgs.coreutils pkgs.openssh pkgs.systemd ];
+      runtimeInputs = [ pkgs.coreutils pkgs.systemd ];
       text = ''
         usage='Usage: agent-sandbox {start|stop|ssh-add|login-openai}'
         if [[ $# -ne 1 ]]; then
@@ -76,24 +86,14 @@ in
             exec systemctl --user "$1" agent-sandbox.service
             ;;
           ssh-add)
-            key="$HOME/.ssh/agent-sandbox-github"
-            if [[ ! -r "$key" || ! -r "$key.pub" ]]; then
-              printf 'The sandbox needs both %s and %s.pub on the host.\n' "$key" "$key" >&2
-              exit 1
-            fi
-            systemctl --user start agent-sandbox-github.service
-            export SSH_AUTH_SOCK="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-sandbox-github/agent.sock"
-            for _ in {1..50}; do
-              [[ -S "$SSH_AUTH_SOCK" ]] && break
-              sleep 0.1
-            done
-            exec ssh-add -k -H ${./github-known-hosts} -h git@github.com "$key"
+            systemctl --user start ${sshAgent.name}.service
+            exec ${lib.getExe loadGithubSshKey}
             ;;
           login-openai)
             umask 077
-            state="''${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox-openai"
-            install -d -m 0700 "$state" "$state/codex"
-            export CODEX_HOME="$state/codex"
+            state="''${XDG_STATE_HOME:-$HOME/.local/state}/${stateDirectory}"
+            export CODEX_HOME="$state/${codex.directory}"
+            install -d -m 0700 -- "$state" "$CODEX_HOME"
             exec ${lib.getExe pkgs.codex} -c cli_auth_credentials_store='"file"' login
             ;;
           -h|--help)

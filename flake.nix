@@ -89,6 +89,7 @@ rec {
         agent-sandbox = nixos.lib.nixosSystem {
           modules = [
             ./nixos/ai/agent-sandbox/guest.nix
+            ./nixos/ai/agent-sandbox/launcher.nix
             { nixpkgs.overlays = [ opencode-overlay ]; }
           ];
         };

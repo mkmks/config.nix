@@ -47,10 +47,26 @@ rec {
     };
   };
 
+  sshAgent = rec {
+    name = "agent-sandbox-ssh-agent";
+    socket = "${name}/agent.sock";
+  };
+
   githubSsh = {
     guestPort = 8082;
     host = { address = "ssh.github.com"; port = 443; };
     signerPort = 8083; # The signing relay only serves GitHub sessions.
+  };
+
+  githubMcp = {
+    guestPort = 8085;
+    socketName = "agent-sandbox-github-mcp.sock";
+    # The host exposes only these tools. The values control OpenCode prompts.
+    tools = {
+      create_pull_request = "ask";
+      list_pull_requests = "allow";
+      pull_request_read = "allow";
+    };
   };
 
   research = {
@@ -63,14 +79,10 @@ rec {
     # nonstandard web ports. It checks destinations and redirects.
   };
 
-  openai = rec {
+  shunt = {
     guestPort = 8086;
-    caddySite = "http://:48086"; # A site label; the listener is a Unix socket.
-    runtimeDir = "agent-sandbox-openai";
-    socket = "/run/${runtimeDir}/ingress/gateway.sock";
-    tokenFile = "/run/${runtimeDir}/gateway.env";
-    shuntPort = 48087;
-    upstream = "https://chatgpt.com/backend-api";
+    hostPort = 48087;
+    codexUpstream = "https://chatgpt.com/backend-api";
     methods = [ "POST" ];
     paths = [ "/v1/messages" ];
   };
@@ -83,6 +95,11 @@ rec {
       { action = "research_searxng_web_search"; resource = "*"; effect = "allow"; }
       { action = "research_web_url_read"; resource = "*"; effect = "allow"; }
       { action = "webfetch"; resource = "*"; effect = "deny"; }
-    ];
+      { action = "github_*"; resource = "*"; effect = "deny"; }
+    ] ++ map (tool: {
+      action = "github_${tool}";
+      resource = "*";
+      effect = githubMcp.tools.${tool};
+    }) (builtins.attrNames githubMcp.tools);
   };
 }
