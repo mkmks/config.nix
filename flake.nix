@@ -88,7 +88,7 @@ rec {
       nixosConfigurations = {
         agent-sandbox = nixos.lib.nixosSystem {
           modules = [
-            ./nixos/hosts/agent-sandbox.nix
+            ./nixos/ai/agent-sandbox/guest.nix
             { nixpkgs.overlays = [ opencode-overlay ]; }
           ];
         };
@@ -111,7 +111,7 @@ rec {
             inputs.ethereum-nix.nixosModules.erigon
             ./nixos/blockchains
             ./nixos/ai
-            (import ./nixos/ai/agent-sandbox-host.nix {
+            (import ./nixos/ai/agent-sandbox {
               vm = self.nixosConfigurations.agent-sandbox.config.system.build.vm;
             })
             ./nixos/hosts/hivemind.nix

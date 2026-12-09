@@ -16,7 +16,26 @@ let
   '';
 in
 {
-  imports = [ ./agent-sandbox-openai.nix ];
+  imports = [
+    ./gateway.nix
+    ./openai.nix
+    ./research.nix
+  ];
+
+  environment.etc."ssh/agent-sandbox-github-known-hosts".source = ./github-known-hosts;
+
+  systemd.user.services.agent-sandbox-github = {
+    description = "Dedicated GitHub SSH agent for the sandbox";
+    wantedBy = [ "default.target" ];
+    unitConfig.ConditionUser = "!@system";
+    serviceConfig = {
+      Type = "exec";
+      RuntimeDirectory = "agent-sandbox-github";
+      RuntimeDirectoryMode = "0700";
+      ExecStart = ''${pkgs.openssh}/bin/ssh-agent -D -P "" -a %t/agent-sandbox-github/agent.sock'';
+      SuccessExitStatus = 2;
+    };
+  };
 
   systemd.user.services.agent-sandbox = {
     description = "Agent sandbox VM";

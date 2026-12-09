@@ -2,12 +2,14 @@
 
 let
   hostPkgs = config.virtualisation.host.pkgs;
+  policy = import ./policy.nix;
+  guestEndpoint = port: "${policy.guestAddress}:${toString port}";
+  dependencyGateway = "http://${guestEndpoint policy.dependencies.guestPort}";
   githubAgentRelay = hostPkgs.writeShellScript "agent-sandbox-github-relay" ''
-    exec ${lib.getExe hostPkgs.python3} -I ${../ai/github-agent-relay.py} ${../ai/github-known-hosts}
+    exec ${lib.getExe hostPkgs.python3} -I ${./github-agent-relay.py} ${./github-known-hosts}
   '';
   openaiRelay = hostPkgs.writeShellScript "agent-sandbox-openai-relay" ''
-    runtime="''${XDG_RUNTIME_DIR:-/run/user/$(${hostPkgs.coreutils}/bin/id -u)}"
-    exec ${lib.getExe hostPkgs.socat} STDIO "UNIX-CONNECT:$runtime/agent-sandbox-openai/gateway.sock"
+    exec ${lib.getExe hostPkgs.socat} STDIO UNIX-CONNECT:${policy.openai.socket}
   '';
   workspaceBytes = toString (100 * 1024 * 1024 * 1024);
   workspaceImage = hostPkgs.writeShellApplication {
@@ -59,8 +61,8 @@ in
             [ "-netdev user,id=user.0," ]
             [ (lib.concatStrings [
               "-netdev user,id=user.0,"
-              "'guestfwd=tcp:10.0.2.100:8083-cmd:${githubAgentRelay}',"
-              "'guestfwd=tcp:10.0.2.100:8086-cmd:${openaiRelay}',"
+              "'guestfwd=tcp:${guestEndpoint policy.githubSsh.signerPort}-cmd:${githubAgentRelay}',"
+              "'guestfwd=tcp:${guestEndpoint policy.openai.guestPort}-cmd:${openaiRelay}',"
             ]) ]
         );
       };
@@ -68,6 +70,11 @@ in
   ];
 
   networking.hostName = "agent-sandbox";
+  # NixOS applies this to login sessions and the Nix daemon's fetchers.
+  networking.proxy = {
+    httpsProxy = dependencyGateway;
+    noProxy = lib.concatStringsSep "," [ "localhost" policy.hostLoopback "::1" policy.guestAddress ];
+  };
   nixpkgs.hostPlatform = "x86_64-linux";
   system.stateVersion = "26.11";
 
@@ -80,7 +87,7 @@ in
     mountHostNixStore = false;
     fileSystems = {
       "/".autoResize = true;
-      "/home/agent/workspace" = {
+      "/home/agent" = {
         device = "/dev/disk/by-id/virtio-workspace";
         fsType = "ext4";
         autoFormat = true;
@@ -92,30 +99,14 @@ in
     forwardPorts = [
       {
         from = "host";
-        host = { address = "127.0.0.1"; port = 2222; };
-        guest.port = 22;
+        inherit (policy.sshLogin) host;
+        guest.port = policy.sshLogin.guestPort;
       }
-      {
-        from = "guest";
-        guest = { address = "10.0.2.100"; port = 8080; };
-        host = { address = "127.0.0.1"; port = 48080; };
-      }
-      {
-        from = "guest";
-        guest = { address = "10.0.2.100"; port = 8081; };
-        host = { address = "127.0.0.1"; port = 48081; };
-      }
-      {
-        from = "guest";
-        guest = { address = "10.0.2.100"; port = 8082; };
-        host = { address = "ssh.github.com"; port = 443; };
-      }
-      {
-        from = "guest";
-        guest = { address = "10.0.2.100"; port = 8084; };
-        host = { address = "127.0.0.1"; port = 48084; };
-      }
-    ];
+    ] ++ map ({ guestPort, host, ... }: {
+      from = "guest";
+      guest = { address = policy.guestAddress; port = guestPort; };
+      inherit host;
+    }) [ policy.localModel policy.dependencies policy.githubSsh policy.research ];
     # The standard runner adds writable exchange directories by default.
     sharedDirectories = lib.mkForce { };
     qemu = {
@@ -147,7 +138,10 @@ in
   services.getty.autologinUser = "agent";
   security.sudo.enable = false;
 
-  systemd.tmpfiles.rules = [ "d /home/agent/workspace 0750 agent users -" ];
+  systemd.tmpfiles.rules = [
+    "d /home/agent 0700 agent users -"
+    "d /home/agent/workspace 0750 agent users -"
+  ];
 
   systemd.sockets.agent-sandbox-github = {
     wantedBy = [ "sockets.target" ];
@@ -158,7 +152,7 @@ in
     };
   };
   systemd.services.agent-sandbox-github.serviceConfig = {
-    ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd 10.0.2.100:8083";
+    ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd ${guestEndpoint policy.githubSsh.signerPort}";
     DynamicUser = true;
   };
 
@@ -169,11 +163,11 @@ in
   };
 
   programs.ssh = {
-    knownHostsFiles = [ ../ai/github-known-hosts ];
+    knownHostsFiles = [ ./github-known-hosts ];
     extraConfig = ''
-      Host github.com ssh.github.com
-        HostName 10.0.2.100
-        Port 8082
+      Host github.com ${policy.githubSsh.host.address}
+        HostName ${policy.guestAddress}
+        Port ${toString policy.githubSsh.guestPort}
         User git
         HostKeyAlias github.com
         HostKeyAlgorithms ssh-ed25519
@@ -185,6 +179,7 @@ in
 
   services.openssh = {
     enable = true;
+    ports = [ policy.sshLogin.guestPort ];
     openFirewall = true;
     settings = {
       AllowUsers = [ "agent" ];
@@ -202,7 +197,7 @@ in
       experimental-features = [ "nix-command" "flakes" ];
       # The local nixpkgs registry entry comes from nixosSystem.
       flake-registry = "";
-      substituters = lib.mkForce [ "http://10.0.2.100:8081" ];
+      substituters = lib.mkForce [ dependencyGateway ];
       min-free = 1024 * 1024 * 1024;
       max-free = 3 * 1024 * 1024 * 1024;
     };
@@ -220,14 +215,10 @@ in
   environment.etc."opencode/opencode.json".text = builtins.toJSON {
     "$schema" = "https://opencode.ai/config.json";
     model = "openai-host/openai-gpt-6.2-sol";
-    websearch = false;
-    permissions = [
-      { action = "research_*"; resource = "*"; effect = "allow"; }
-      { action = "webfetch"; resource = "*"; effect = "deny"; }
-    ];
+    inherit (policy.opencode) websearch permissions;
     mcp.servers.research = {
       type = "remote";
-      url = "http://10.0.2.100:8084/mcp";
+      url = "http://${guestEndpoint policy.research.guestPort}/mcp";
       oauth = false;
       protocol = "legacy";
       codemode = false;
@@ -236,7 +227,7 @@ in
     providers.llama-cpp = {
       name = "llama-server (hivemind)";
       package = "@opencode/ai/providers/openai-compatible";
-      settings.baseURL = "http://10.0.2.100:8080/v1";
+      settings.baseURL = "http://${guestEndpoint policy.localModel.guestPort}/v1";
       models."qwen4-35b-a3b" = {
         name = "qwen4-35b-a3b";
         capabilities = {
@@ -250,7 +241,7 @@ in
     providers.openai-host = {
       name = "OpenAI on hivemind";
       package = "@opencode/ai/providers/anthropic-compatible";
-      settings.baseURL = "http://10.0.2.100:8086/v1";
+      settings.baseURL = "http://${guestEndpoint policy.openai.guestPort}/v1";
       models = lib.mapAttrs (id: { limit, ... }: {
         name = id;
         inherit limit;
@@ -259,7 +250,7 @@ in
           input = [ "text" "image" ];
           output = [ "text" ];
         };
-      }) (import ../ai/agent-sandbox-openai-models.nix);
+      }) (import ./openai-models.nix);
     };
   };
 
