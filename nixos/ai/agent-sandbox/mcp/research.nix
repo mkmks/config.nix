@@ -1,7 +1,7 @@
 { lib, pkgs, ... }:
 
 let
-  policy = import ./policy.nix;
+  policy = import ../policy.nix;
   inherit (policy) research;
   inherit (research) searchEngines;
 in

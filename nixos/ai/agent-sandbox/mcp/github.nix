@@ -1,13 +1,11 @@
 { lib, pkgs, ... }:
 
 let
-  inherit (import ./credentials.nix) githubSsh githubApi;
-  inherit (import ./policy.nix) githubMcp;
+  inherit (import ../credentials.nix) githubApi;
+  inherit (import ../policy.nix) githubMcp;
   tools = lib.concatStringsSep "," (builtins.attrNames githubMcp.tools);
 in
 {
-  environment.etc."ssh/agent-sandbox-github-known-hosts".source = githubSsh.knownHosts;
-
   systemd.user.services.agent-sandbox = {
     wants = [ "agent-sandbox-github-mcp.socket" ];
     after = [ "agent-sandbox-github-mcp.socket" ];

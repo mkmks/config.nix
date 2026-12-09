@@ -36,11 +36,13 @@ let
 in
 {
   imports = [
-    ./github.nix
+    ./mcp/github.nix
+    ./mcp/research.nix
     ./gateway.nix
-    ./research.nix
     ./ssh-agent.nix
   ];
+
+  environment.etc."ssh/agent-sandbox-github-known-hosts".source = githubSsh.knownHosts;
 
   systemd.user.services.agent-sandbox = {
     description = "Agent sandbox VM";
