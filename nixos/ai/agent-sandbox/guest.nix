@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   inherit (import ./credentials.nix) githubSsh guestSsh;
@@ -57,6 +57,7 @@ in
 
   programs.git = {
     enable = true;
+    lfs.enable = true;
     # Route GitHub clone URLs through the guest's SSH forwarding rule.
     config.url."ssh://git@github.com/".insteadOf = "https://github.com/";
   };
@@ -90,6 +91,20 @@ in
       PermitTunnel = "no";
     };
   };
+
+  programs.tmux = {
+    enable = true;
+    terminal = "tmux-256color";
+  };
+
+  programs.bash.loginShellInit = ''
+    # Keep TRAMP (TERM=dumb), SSH commands, and nested tmux shells unchanged.
+    if [[ "$-" == *i* && -n "''${SSH_TTY:-}" && -z "''${TMUX:-}" \
+          && "''${TERM:-dumb}" != dumb && -t 0 && -t 1 ]] && shopt -q login_shell; then
+      ${lib.getExe config.programs.tmux.package} new-session -A -s opencode -c "$HOME/workspace" \
+        ${lib.getExe pkgs.opencode}
+    fi
+  '';
 
   nix = {
     settings = {
@@ -154,5 +169,8 @@ in
     };
   };
 
-  environment.systemPackages = [ pkgs.opencode ];
+  environment.systemPackages = with pkgs; [
+    btop
+    opencode
+  ];
 }
