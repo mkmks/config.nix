@@ -18,6 +18,35 @@ let
     exec ${lib.getExe hostPkgs.socat} STDIO \
       "UNIX-CONNECT:''${AGENT_SANDBOX_MODEL_GATEWAY_SOCKET:?Set by the host agent-sandbox service}"
   '';
+  systemDiskBytes = toString (config.virtualisation.diskSize * 1024 * 1024);
+  wrapVm =
+    vm:
+    let
+      runner = hostPkgs.writeShellApplication {
+        name = vm.meta.mainProgram;
+        runtimeInputs = [ hostPkgs.jq hostPkgs.qemu-utils ];
+        text = ''
+          defaultImage=${lib.escapeShellArg (toString config.virtualisation.diskImage)}
+          image="''${NIX_DISK_IMAGE:-$defaultImage}"
+          # The NixOS runner applies diskSize only when creating a new image.
+          if [[ -e "$image" ]]; then
+            size=$(qemu-img info -f qcow2 --output=json -- "$image" | jq -er '."virtual-size" | numbers')
+            if (( size < ${systemDiskBytes} )); then
+              qemu-img resize -q -f qcow2 -- "$image" ${systemDiskBytes}
+            fi
+          fi
+          exec ${lib.getExe vm} "$@"
+        '';
+      };
+    in
+    hostPkgs.symlinkJoin {
+      name = "agent-sandbox-vm";
+      paths = [ vm ];
+      inherit (vm) meta;
+      postBuild = ''
+        ln -sf ${lib.getExe runner} "$out/bin/${vm.meta.mainProgram}"
+      '';
+    };
   workspaceBytes = toString (100 * 1024 * 1024 * 1024);
   workspaceImage = hostPkgs.writeShellApplication {
     name = "agent-sandbox-workspace-image";
@@ -49,6 +78,11 @@ let
 in
 {
   imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ];
+
+  options.system.build.vm = lib.mkOption {
+    type = lib.types.package;
+    apply = wrapVm;
+  };
 
   # Enable discard on the standard runner's system disk.
   options.virtualisation.qemu.drives = lib.mkOption {
@@ -83,9 +117,9 @@ in
 
   config.virtualisation = {
     graphics = false;
-    cores = 4;
-    memorySize = 16 * 1024;
-    diskSize = 16 * 1024;
+    cores = 8;
+    memorySize = 32 * 1024;
+    diskSize = 100 * 1024;
     useBootLoader = true;
     mountHostNixStore = false;
     restrictNetwork = true;
