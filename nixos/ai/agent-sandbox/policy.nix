@@ -63,7 +63,11 @@ rec {
     socketName = "agent-sandbox-github-mcp.sock";
     # The host exposes only these tools. The values control OpenCode prompts.
     tools = {
-      create_pull_request = "ask";
+      actions_get = "allow";
+      actions_list = "allow";
+      actions_run_trigger = "allow";
+      create_pull_request = "allow";
+      get_job_logs = "allow";
       list_pull_requests = "allow";
       pull_request_read = "allow";
     };

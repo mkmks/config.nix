@@ -35,19 +35,20 @@ rec {
     emacs.url = "github:nix-community/emacs-overlay";
     niri.url = "github:epireyn/niri-flake";
     llama-cpp.url = "github:ggml-org/llama.cpp";
-    opencode.url = "github:anomalyco/opencode/v2.4.4";
+    opencode.url = "github:anomalyco/opencode/v2.5.1";
   };
 
   outputs = { self, nixos, home-manager, ... }@inputs: let
     opencode-overlay = final: _prev: let
-      upstream = inputs.opencode.packages.${final.stdenv.hostPlatform.system}.opencode;
+      system = final.stdenv.hostPlatform.system;
+      upstream = inputs.opencode.packages.${system}.opencode;
     in {
-      opencode = upstream.override {
-        # The v2.4.4 dependency hash doesn't match on x86_64-linux.
+      opencode = if system == "x86_64-linux" then upstream.override {
+        # The v2.5.1 dependency hash doesn't match on x86_64-linux.
         node_modules = upstream.node_modules.override {
-          hash = "sha256-9UT1bxXzWyavSQuQed8P7jBGd21qIPQYIA7fnn2K2jI=";
+          hash = "sha256-DnYqeOBQPbAoC2X6xAHTzvKLSrX3ns3y6Asi9fpJAu8=";
         };
-      };
+      } else upstream;
     };
     unstable-overlay = (final: prev: {
       unstable = import inputs.nixpkgs-unstable {
