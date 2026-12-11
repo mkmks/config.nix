@@ -36,8 +36,7 @@ let
   };
 in
 {
-  # The server binary comes from services.llama-cpp.package: the pinned CUDA
-  # build of the llama-cpp flake input on hivemind, set there in flake.nix.
+  # On hivemind, flake.nix selects the cached upstream CUDA build from llama-nix-bin.
   services.llama-cpp = {
     enable = true;
     openFirewall = true;

@@ -34,7 +34,7 @@ rec {
     # applications
     emacs.url = "github:nix-community/emacs-overlay";
     niri.url = "github:epireyn/niri-flake";
-    llama-cpp.url = "github:ggml-org/llama.cpp";
+    llama-nix-bin.url = "github:LoricAndre/llama-nix-bin";
     opencode.url = "github:anomalyco/opencode/v2.5.1";
   };
 
@@ -123,7 +123,7 @@ rec {
             })
             ./nixos/hosts/hivemind.nix
              {
-              services.llama-cpp.package = inputs.llama-cpp.packages.x86_64-linux.cuda;
+               services.llama-cpp.package = inputs.llama-nix-bin.packages.x86_64-linux.master-cuda;
               nixpkgs = {
                 config = {
                   cudaSupport = true;

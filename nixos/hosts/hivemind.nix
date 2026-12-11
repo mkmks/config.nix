@@ -8,6 +8,10 @@
   networking.hostName = "hivemind";
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
   nixpkgs.config.cudaSupport = true;
+  nix.settings = {
+    substituters = [ "https://llama-nix-bin.cachix.org" ];
+    trusted-public-keys = [ "llama-nix-bin.cachix.org-1:FbrkA2/RiLOndFgV+MUyS5Cd9vpB4Df0W0CGeZi2ewU=" ];
+  };
   system.stateVersion = "25.11";
 
 
