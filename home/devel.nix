@@ -148,6 +148,16 @@
                 };
                 limit = { context = 300000; output = 131072; };
               };
+              "qwen4-35b-a3b-abliterated" = {
+                name = "qwen4-35b-a3b-abliterated";
+                modelID = "qwen4-35b-a3b-abliterated";
+                capabilities = {
+                  tools = true;
+                  input = [ "text" "image" "video" ];
+                  output = [ "text" ];
+                };
+                limit = { context = 300000; output = 131072; };
+              };
             };
           };
         };

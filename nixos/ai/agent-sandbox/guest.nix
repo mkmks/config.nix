@@ -182,6 +182,15 @@ in
         };
         limit = { context = 300000; output = 131072; };
       };
+      models."qwen4-35b-a3b-abliterated" = {
+        name = "qwen4-35b-a3b-abliterated";
+        capabilities = {
+          tools = true;
+          input = [ "text" "image" "video" ];
+          output = [ "text" ];
+        };
+        limit = { context = 300000; output = 131072; };
+      };
     };
     providers.openai-host = {
       name = "OpenAI on hivemind";

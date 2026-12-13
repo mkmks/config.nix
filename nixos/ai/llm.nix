@@ -34,6 +34,35 @@ let
     reasoning-effort = "medium";
     mmproj-auto = "true";
   };
+
+  # llama-server preset shared by the stock Qwen4-35B-A3B and its huihui
+  # abliteration; only the model source (hf-repo) and serving name (alias)
+  # differ.
+  qwen4Preset = { alias, hf-repo }: {
+    inherit alias hf-repo;
+    # Read the Engram table on demand and cap expert caching on the 16 GiB GPU.
+    load-mode = "mmap";
+    lazy-mode = "on";
+    override-tensor = "per_layer_token_embd=CPU";
+    gpu-layers = "all";
+    cpu-moe = "true";
+    moe-cache-mib = "7168";
+    ctx-size = "300000";
+    parallel = "1";
+    flash-attn = "on";
+    batch-size = "1024";
+    ubatch-size = "512";
+    cache-type-k = "q8_0";
+    cache-type-v = "q8_0";
+    temp = "1.0";
+    top-p = "0.95";
+    top-k = "20";
+    min-p = "0.0";
+    repeat-penalty = "1.0";
+    presence-penalty = "0.0";
+    reasoning-effort = "low";
+    mmproj-auto = "true";
+  };
 in
 {
   # On hivemind, flake.nix selects the cached upstream CUDA build from llama-nix-bin.
@@ -62,31 +91,18 @@ in
         alias = "qwen3.8-flash-next-abliterated";
         hf-repo = "huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF:UD-Q4_K_XL";
       };
-      "qwen4-35b-a3b" = {
+      "qwen4-35b-a3b" = qwen4Preset {
         alias = "qwen4-35b-a3b";
         hf-repo = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
-        # Read the Engram table on demand and cap expert caching on the 16 GiB GPU.
-        load-mode = "mmap";
-        lazy-mode = "on";
-        override-tensor = "per_layer_token_embd=CPU";
-        gpu-layers = "all";
-        cpu-moe = "true";
-        moe-cache-mib = "7168";
-        ctx-size = "300000";
-        parallel = "1";
-        flash-attn = "on";
-        batch-size = "1024";
-        ubatch-size = "512";
-        cache-type-k = "q8_0";
-        cache-type-v = "q8_0";
-        temp = "1.0";
-        top-p = "0.95";
-        top-k = "20";
-        min-p = "0.0";
-        repeat-penalty = "1.0";
-        presence-penalty = "0.0";
-        reasoning-effort = "low";
-        mmproj-auto = "true";
+      };
+      # huihui-ai's abliteration of the same base model. The repo hosts
+      # ablated copies of the unsloth UD quants under `unsloth/`, so
+      # :UD-Q4_K_XL resolves to unsloth/UD-Q4_K_XL and the mmproj pairs
+      # with unsloth/mmproj-BF16.gguf. The patch-unsloth files in the same
+      # repo are the alternative for patching an existing stock download.
+      "qwen4-35b-a3b-abliterated" = qwen4Preset {
+        alias = "qwen4-35b-a3b-abliterated";
+        hf-repo = "huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF:UD-Q4_K_XL";
       };
     });
   };
