@@ -4,6 +4,7 @@ let
   inherit (import ../credentials.nix) githubApi;
   inherit (import ../policy.nix) githubMcp;
   tools = lib.concatStringsSep "," (builtins.attrNames githubMcp.tools);
+  features = lib.concatStringsSep "," githubMcp.features;
 in
 {
   systemd.user.services.agent-sandbox = {
@@ -40,7 +41,7 @@ in
         exit 1
       fi
       export GITHUB_PERSONAL_ACCESS_TOKEN="$token"
-      exec ${lib.getExe pkgs.github-mcp-server} stdio \
+      exec ${lib.getExe pkgs.github-mcp-server} --features=${lib.escapeShellArg features} stdio \
         --gh-host ${lib.escapeShellArg "https://${githubApi.host}"} --toolsets= --tools ${lib.escapeShellArg tools}
     '';
   };
