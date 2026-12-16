@@ -62,9 +62,6 @@ rec {
   githubMcp = {
     guestPort = 8085;
     socketName = "agent-sandbox-github-mcp.sock";
-    # issues_granular splits issue_write into per-field tools such as
-    # update_issue_labels.
-    features = [ "issues_granular" ];
     # The host exposes only these tools. The values control OpenCode prompts.
     tools = {
       actions_get = "allow";
@@ -73,11 +70,11 @@ rec {
       create_pull_request = "allow";
       get_job_logs = "allow";
       issue_read = "allow";
+      issue_write = "allow";
       list_issues = "allow";
       list_pull_requests = "allow";
       pull_request_read = "allow";
       search_issues = "allow";
-      update_issue_labels = "allow";
       update_pull_request = "allow";
     };
   };
