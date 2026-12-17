@@ -179,7 +179,17 @@ column-number-mode
     };
     
     playerctld.enable = true;
-    
+
+    # Expose the system MPD over MPRIS so swayosd-client --playerctl hotkeys
+    # control it.
+    mpdris2 = {
+      enable = true;
+      # The module derives music_dir from home-manager's services.mpd, which
+      # isn't enabled here (MPD runs system-wide).  The XDG music dir is
+      # symlinked to the system MPD's library.
+      settings.Library.music_dir = config.xdg.userDirs.music;
+    };
+
     udiskie = {
       enable = true;
 #      tray = "never";

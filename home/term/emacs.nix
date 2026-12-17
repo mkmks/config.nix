@@ -36,6 +36,7 @@
       ghostel
       nov
       pdf-tools
+      mpdel
 #      slack
       smudge
       melpaStablePackages.telega
