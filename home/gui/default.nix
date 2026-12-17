@@ -24,6 +24,16 @@
       trezor-suite
       unstable.sparrow # btc
       feather # xmr
+      (symlinkJoin {
+        name = "degenview-intel";
+        paths = [ (callPackage ../../pkgs/degenview { }) ];
+        nativeBuildInputs = [ makeWrapper ];
+        postBuild = ''
+          wrapProgram "$out/bin/degenview" \
+            --set WGPU_BACKEND vulkan \
+            --set VK_DRIVER_FILES /run/opengl-driver/share/vulkan/icd.d/intel_icd.x86_64.json
+        '';
+      })
       (unstable.eigenwallet.overrideAttrs (old: {
         buildInputs = (old.buildInputs or []) ++ [ unstable.sqlite ];
         # This release's libgit2-sys needs libgit2 1.8, not the current system version.

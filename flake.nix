@@ -74,6 +74,9 @@ rec {
       })
     ];
   in {
+      packages.x86_64-linux.degenview =
+        nixos.legacyPackages.x86_64-linux.callPackage ./pkgs/degenview { };
+
       devShells.x86_64-linux.default =
         let
           pkgs = nixos.legacyPackages.x86_64-linux;
