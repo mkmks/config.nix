@@ -6,16 +6,14 @@ let
   term-font = "${term-font-family} ${toString term-font-size}";
   cmd_lock = "${pkgs.swaylock}/bin/swaylock -f";
   cmd_display = status: "${pkgs.niri}/bin/niri msg action power-${status}-monitors";
-  terminal-apps = [ "btop" "nvtop" "ticker" "spotify_player" "wiremix" ];
+  terminal-apps = [ "btop" "nvtop" "wiremix" ];
   start-terminal-apps = pkgs.writeShellApplication {
     name = "start-terminal-apps";
     runtimeInputs = [
       config.programs.niri.package
       config.programs.foot.package
       config.programs.btop.package
-      config.programs.spotify-player.package
       pkgs.nvtopPackages.full
-      pkgs.ticker
       pkgs.wiremix
       pkgs.jq
       pkgs.coreutils
@@ -210,7 +208,7 @@ in
           { command = [ "nvidia-settings" "--load-config-only" ]; }
           { command = [ "slack" ]; }
           { command = [ "Telegram" ]; }
-          { command = [ "spotify" ]; }
+          { command = [ "degenview" ]; }
           { command = [ "${start-terminal-apps}/bin/start-terminal-apps" ]; }
         ];
         input = {
@@ -479,6 +477,12 @@ in
     padding: 1px;
 }
 
+#workspaces button {
+    min-width: 0;
+    min-height: 0;
+    padding: 0 4px;
+}
+
 #clock, #language {
     background: #222222;
     border: 1px solid #555555;
@@ -487,6 +491,13 @@ in
       '';
     };
   };
+
+  # Only start batsignal where a real battery exists.  On this desktop
+  # /sys/class/power_supply holds only pseudo-batteries (e.g. the
+  # Logitech HID++ dongle of the wireless mouse), which batsignal
+  # exits with an error on, leaving a failed unit behind.
+  systemd.user.services.batsignal.Unit.ConditionPathExistsGlob =
+    "/sys/class/power_supply/BAT*";
 
   services = {
     batsignal.enable = true;

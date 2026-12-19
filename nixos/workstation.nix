@@ -224,6 +224,9 @@
       extraDaemonFlags = [
         "--encrypt-state=false"
       ];
+      extraSetFlags = [
+        "--shields-up"
+      ];
     };
     transmission = {
       enable = true;
