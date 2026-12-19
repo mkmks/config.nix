@@ -33,6 +33,9 @@ rec {
         "index.crates.io"
         "static.crates.io"
         "nvd.nist.gov"
+        "grype.anchore.io"
+        "mirror.gcr.io"
+        "googlecode.l.googleusercontent.com"
       ];
       denyIPv4 = [
         "0.0.0.0/8" "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8"

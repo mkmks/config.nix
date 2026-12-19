@@ -117,7 +117,7 @@ in
 
   config.virtualisation = {
     graphics = false;
-    cores = 8;
+    cores = 12;
     memorySize = 32 * 1024;
     diskSize = 100 * 1024;
     useBootLoader = true;
