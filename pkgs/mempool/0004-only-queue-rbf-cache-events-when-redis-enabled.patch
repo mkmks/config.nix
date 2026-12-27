@@ -1,0 +1,76 @@
+Backport of the mempool/mempool#6823 fix to v3.3.2.
+
+Upstream fixed this on master in PR mempool/mempool#6823, but it is not
+present in any release yet (verified absent in v3.3.2 and v3.3.3 tags).
+
+Without Redis enabled (the default), RbfCache.cacheQueue grows without
+bound: updateCache() is the only drain and returns early when Redis is
+disabled, and its call sites are gated on REDIS.ENABLED. Every RBF
+add/remove/change event is therefore retained for the process lifetime,
+inflating the heap and GC pressure. Guard the queue pushes so events are
+only retained when Redis is enabled.
+
+This is a minimal backport: only the queueCacheEvent guard is taken,
+not the unrelated revision-counter changes also present on master.
+---
+--- a/backend/src/api/rbf-cache.ts
++++ b/backend/src/api/rbf-cache.ts
+@@ -81,35 +81,43 @@
+    * Low level cache operations
+    */
+ 
++  // The queue is only ever drained by updateCache(), which only runs with Redis
++  // enabled; without Redis every event would be retained for the process lifetime.
++  private queueCacheEvent(event: CacheEvent): void {
++    if (config.REDIS.ENABLED) {
++      this.cacheQueue.push(event);
++    }
++  }
++
+   private addTx(txid: string, tx: MempoolTransactionExtended): void {
+     this.txs.set(txid, tx);
+-    this.cacheQueue.push({ op: CacheOp.Add, type: 'tx', txid });
++    this.queueCacheEvent({ op: CacheOp.Add, type: 'tx', txid });
+   }
+ 
+   private addTree(txid: string, tree: RbfTree): void {
+     this.rbfTrees.set(txid, tree);
+     this.dirtyTrees.add(txid);
+-    this.cacheQueue.push({ op: CacheOp.Add, type: 'tree', txid });
++    this.queueCacheEvent({ op: CacheOp.Add, type: 'tree', txid });
+   }
+ 
+   private addExpiration(txid: string, expiry: number): void {
+     this.expiring.set(txid, expiry);
+-    this.cacheQueue.push({ op: CacheOp.Add, type: 'exp', txid, value: expiry });
++    this.queueCacheEvent({ op: CacheOp.Add, type: 'exp', txid, value: expiry });
+   }
+ 
+   private removeTx(txid: string): void {
+     this.txs.delete(txid);
+-    this.cacheQueue.push({ op: CacheOp.Remove, type: 'tx', txid });
++    this.queueCacheEvent({ op: CacheOp.Remove, type: 'tx', txid });
+   }
+ 
+   private removeTree(txid: string): void {
+     this.rbfTrees.delete(txid);
+-    this.cacheQueue.push({ op: CacheOp.Remove, type: 'tree', txid });
++    this.queueCacheEvent({ op: CacheOp.Remove, type: 'tree', txid });
+   }
+ 
+   private removeExpiration(txid: string): void {
+     this.expiring.delete(txid);
+-    this.cacheQueue.push({ op: CacheOp.Remove, type: 'exp', txid });
++    this.queueCacheEvent({ op: CacheOp.Remove, type: 'exp', txid });
+   }
+ 
+   /**
+@@ -196,7 +204,7 @@
+         this.setTreeMined(tree, txid);
+         tree.mined = true;
+         this.dirtyTrees.add(treeId);
+-        this.cacheQueue.push({ op: CacheOp.Change, type: 'tree', txid: treeId });
++        this.queueCacheEvent({ op: CacheOp.Change, type: 'tree', txid: treeId });
+       }
+     }
+     this.evict(txid);
