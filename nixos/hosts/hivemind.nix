@@ -68,6 +68,6 @@
   };
 
   networking.interfaces."enp128s31f6".useDHCP = true;
-
+  powerManagement.cpuFreqGovernor = "performance";
   services.xserver.videoDrivers = [ "nvidia" ];
 }

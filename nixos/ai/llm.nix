@@ -40,18 +40,14 @@ let
   # differ.
   qwen4Preset = { alias, hf-repo }: {
     inherit alias hf-repo;
-    # Read the Engram table on demand and cap expert caching on the 16 GiB GPU.
-    load-mode = "mmap";
     lazy-mode = "on";
     override-tensor = "per_layer_token_embd=CPU";
     gpu-layers = "all";
     cpu-moe = "true";
-    moe-cache-mib = "7168";
+    moe-cache-fit = "true";
     ctx-size = "300000";
     parallel = "1";
     flash-attn = "on";
-    batch-size = "1024";
-    ubatch-size = "512";
     cache-type-k = "q8_0";
     cache-type-v = "q8_0";
     temp = "1.0";
